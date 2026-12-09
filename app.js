@@ -1,4 +1,4 @@
-/* プロンプト作成 r312 */
+/* プロンプト作成 r313 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -17,6 +17,11 @@ const SLOTS = [
   { key: 'pose', title: 'ポーズ、カメラ', kind: 'pose' },
   { key: 'face', title: '顔', kind: 'part', groups: [['顔']] },
   { key: 'body', title: '体', kind: 'part', groups: [['体']] },
+  { key: 'chest', title: '胸', kind: 'part', groups: [['胸']] },
+  { key: 'belly', title: 'お腹', kind: 'part', groups: [['お腹']] },
+  { key: 'hip', title: 'お尻', kind: 'part', groups: [['お尻']] },
+  { key: 'thigh', title: '太もも', kind: 'part', groups: [['太もも']] },
+  { key: 'sole', title: '足裏', kind: 'part', groups: [['足裏']] },
   { key: 'hair', title: '髪型', kind: 'part', groups: [['髪型']] },
   { key: 'expr', title: '表情', kind: 'part', groups: [['表情']] },
   { key: 'cl0', title: '服装', kind: 'clothes', slot: 0 },
@@ -120,6 +125,11 @@ const LOOK_CATS = [
   { key: 'pose', name: 'ポーズ・カメラ', pose: true },
   { key: 'face', name: '顔', cats: ['顔'] },
   { key: 'body', name: '体', cats: ['体'] },
+  { key: 'chest', name: '胸', cats: ['胸'] },
+  { key: 'belly', name: 'お腹', cats: ['お腹'] },
+  { key: 'hip', name: 'お尻', cats: ['お尻'] },
+  { key: 'thigh', name: '太もも', cats: ['太もも'] },
+  { key: 'sole', name: '足裏', cats: ['足裏'] },
   { key: 'hair', name: '髪型', cats: ['髪型'] },
   { key: 'expr', name: '表情', cats: ['表情'] },
   { key: 'cloth', name: '服装', cats: ['服装'] },
