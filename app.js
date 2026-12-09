@@ -1,4 +1,4 @@
-/* プロンプト作成 r314 */
+/* プロンプト作成 r315 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1389,7 +1389,7 @@ window.onPickType = id => {
   showPickList(id, false);
 };
 window.onPickChange = id => {
-  if (id === 'na_cat' || id === 'edCat') applyCatInput(id);
+  if (id === 'na_cat' || id === 'edCat' || id === 'ni_cat') applyCatInput(id);
   if (id === 'na_sub') {
     const c = addCatOf();
     LS.set('pr_addsub_' + c.key, (($(id) && $(id).value) || '').trim());
@@ -1410,6 +1410,7 @@ function applyCatInput(id) {
   el.value = lookCatName(c);
   el.classList.remove('bad');
   if (id === 'na_cat') switchAddCat(c);
+  if (id === 'ni_cat') switchNiCat(c);
   if (id === 'edCat') syncEditKind();
   return c;
 }
@@ -1450,7 +1451,7 @@ function bindPick() {
     if (inp) {
       inp.value = opt.dataset.v || '';
       inp.classList.remove('bad');
-      if (id === 'na_cat' || id === 'edCat') applyCatInput(id);
+      if (id === 'na_cat' || id === 'edCat' || id === 'ni_cat') applyCatInput(id);
       if (id === 'na_sub') {
         const c = addCatOf();
         LS.set('pr_addsub_' + c.key, inp.value.trim());
@@ -2170,6 +2171,116 @@ window.addPart = async () => {
   saveUser(false).then(ok => { if (ok) status('追加して保存したよ', true); });
 };
 
+/* ---------- r315: 画像とプロンプトの同時登録（取込タブ） ----------
+   画像を複数選んで分類を1つ決め、画像ごとに名前と本文を入れると、
+   部品の登録とギャラリーへの画像保存を1回でやる。対象は全部品分類（ポーズ以外）。 */
+const NI_GC = { face: '顔', body: '体型', chest: '胸', belly: 'お腹', hip: 'お尻', thigh: '太もも', sole: '足裏', genital: '陰部', anus: '肛門', hair: '髪型', expr: '表情', cloth: '服装', acc: 'アクセサリー', bg: '背景', prop: '家具', light: '光と影', size: 'サンプル', quality: 'サンプル' };
+const NI_KEY = { size: 'size', quality: 'lock' };
+let niList = [];
+const niCatOf = () => LOOK_CATS.find(c => c.key === LS.get('pr_nicat', '')) || LOOK_CATS.find(c => !c.pose) || LOOK_CATS[0];
+function switchNiCat(c) {
+  if (!c || c.key === niCatOf().key) return;
+  LS.set('pr_nicat', c.key);
+  render();
+}
+function niSlotKey(c) {
+  if (NI_KEY[c.key]) return NI_KEY[c.key];
+  const keys = galRowKeys(NI_GC[c.key]);
+  return keys ? keys[0] : null;
+}
+function renderNi() {
+  const c = niCatOf();
+  const sub0 = LS.get('pr_nisub_' + c.key, '');
+  pickLists.ni_cat = () => LOOK_CATS.filter(x => !x.pose).map(lookCatName);
+  pickLists.ni_sub = () => subsForLook(c);
+  const rows = niList.map((a, i) => `<div class="nirow">
+      <img src="${a.url}" alt="">
+      <div class="nif">
+        <input type="text" placeholder="名前" value="${esc(a.name)}" autocomplete="off" oninput="niSet(${i},'name',this.value)">
+        <textarea placeholder="プロンプト本文" oninput="niSet(${i},'text',this.value)">${esc(a.text)}</textarea>
+      </div>
+      <button class="px" onclick="niDrop(${i})" aria-label="外す">×</button>
+    </div>`).join('');
+  return `<div class="card">
+    <div class="bt">${ICON.gal}<span>画像とプロンプトを同時登録</span></div>
+    <div class="ppl addRow"><span class="pl">分類</span>${comboHTML('ni_cat', '分類', lookCatName(c))}</div>
+    ${comboHTML('ni_sub', '小分類', sub0)}
+    <label class="pick slim"><span class="pi">${ICON.gal}</span><span>画像を選ぶ（複数OK）</span><input type="file" accept="image/*" multiple onchange="onNiFiles(this)"></label>
+    ${rows}
+    <button class="b wide" id="btnNiReg" onclick="registerNi()"${niList.length ? '' : ' disabled'}>${ICON.add}登録する${niList.length ? '（' + niList.length + '件）' : ''}</button>
+  </div>`;
+}
+window.onNiFiles = async el => {
+  const files = [...(el.files || [])];
+  if (!files.length) return;
+  const bad = [];
+  for (const f of files) {
+    try {
+      const { im, u } = await loadImg(f);
+      const big = await toJpeg(im, 1200, 0.85);
+      const th = await toJpeg(im, 480, 0.8);
+      URL.revokeObjectURL(u);
+      niList.push({ blob: big, thumb: th, url: URL.createObjectURL(th), name: '', text: '' });
+    } catch (e) { bad.push(f.name || '画像'); }
+  }
+  render();
+  if (bad.length) status(`読めなかった画像：${bad.join('、')}`, false);
+};
+window.niSet = (i, k, v) => { if (niList[i]) niList[i][k] = v; };
+window.niDrop = i => {
+  const a = niList[i];
+  if (!a) return;
+  URL.revokeObjectURL(a.url);
+  niList.splice(i, 1);
+  render();
+};
+window.registerNi = async () => {
+  if (!niList.length) return;
+  if (!tok()) { status('トークンを入れてね', false); return; }
+  const c = applyCatInput('ni_cat');
+  if (!c) { if ($('ni_cat')) $('ni_cat').focus(); return; }
+  const sub = (($('ni_sub') && $('ni_sub').value) || '').trim();
+  for (let i = 0; i < niList.length; i++) {
+    if (!niList[i].name.trim()) { status(`${i + 1}件目の名前を入れてね`, false); return; }
+    if (!niList[i].text.trim()) { status(`${i + 1}件目のプロンプト本文を入れてね`, false); return; }
+  }
+  const cat = partCatFor(c, sub);
+  const gc = NI_GC[c.key];
+  const skey = niSlotKey(c);
+  const btn = $('btnNiReg');
+  const list = niList.slice();
+  U.gallery = U.gallery || [];
+  U.partsExtra = U.partsExtra || [];
+  let done = 0, err = null;
+  for (const a of list) {
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = list.length > 1 ? `登録中… ${done + 1}/${list.length}` : '登録中…'; }
+      const label = a.name.trim(), text = a.text;
+      const pid = uid();
+      const fileId = 'g_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const imgPath = GAL_DIR + fileId + '.jpg', thumbPath = GAL_DIR + fileId + '_t.jpg';
+      await putFile(imgPath, new Uint8Array(await a.blob.arrayBuffer()), 'gallery add');
+      await putFile(thumbPath, new Uint8Array(await a.thumb.arrayBuffer()), 'gallery add');
+      imgCache.set(thumbPath, URL.createObjectURL(a.thumb));
+      imgCache.set(imgPath, URL.createObjectURL(a.blob));
+      U.partsExtra.push({ id: pid, cat, sub: sub || cat, label, text, tags: [], at: now() });
+      const snap = skey ? { sel: { [skey]: { id: pid, label, text } } } : null;
+      U.gallery.unshift({ id: fileId, at: now(), name: label, gc, text, snap, outEdit: false, img: imgPath, thumb: thumbPath, n: 0, last: '' });
+      done++;
+    } catch (e) { err = String(e.message || e); break; }
+  }
+  LS.set('pr_nicat', c.key);
+  LS.set('pr_nisub_' + c.key, sub);
+  if (done) await saveUser(false);
+  for (const a of list.slice(0, done)) {
+    const i = niList.indexOf(a);
+    if (i >= 0) { URL.revokeObjectURL(a.url); niList.splice(i, 1); }
+  }
+  render();
+  if (err) status(`${done + 1}件目で失敗：${err}（${done}件は登録済み、残りはもう一回押すと続きから）`, false);
+  else if (done) status(`${done}件を登録したよ`, true);
+};
+
 function renderIo() {
   return `${!D ? tokenCard() : ''}
   <div class="card">
@@ -2180,6 +2291,7 @@ function renderIo() {
     <textarea id="tsvTx" class="tsvtx" spellcheck="false" autocomplete="off" autocapitalize="off" oninput="setTsvDraft(this.value)">${esc(tsvDraft)}</textarea>
     <button class="b wide" id="btnTsvTx" onclick="impTsvPaste()">${ICON.io}取り込む</button>
   </div>
+  ${D ? renderNi() : ''}
   <div class="card">
     <button class="b wide xl" onclick="dlXlsx()">${ICON.save}エクセルに書き出し</button>
   </div>
