@@ -1,4 +1,4 @@
-/* プロンプト作成 r313 */
+/* プロンプト作成 r314 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -16,12 +16,14 @@ const FURN_GROUPS = [['家具'], ['カーテン'], ['掲示板'], ['水回り設
 const SLOTS = [
   { key: 'pose', title: 'ポーズ、カメラ', kind: 'pose' },
   { key: 'face', title: '顔', kind: 'part', groups: [['顔']] },
-  { key: 'body', title: '体', kind: 'part', groups: [['体']] },
+  { key: 'body', title: '体型', kind: 'part', groups: [['体'], ['体型']] },
   { key: 'chest', title: '胸', kind: 'part', groups: [['胸']] },
   { key: 'belly', title: 'お腹', kind: 'part', groups: [['お腹']] },
   { key: 'hip', title: 'お尻', kind: 'part', groups: [['お尻']] },
   { key: 'thigh', title: '太もも', kind: 'part', groups: [['太もも']] },
   { key: 'sole', title: '足裏', kind: 'part', groups: [['足裏']] },
+  { key: 'genital', title: '陰部', kind: 'part', groups: [['陰部']] },
+  { key: 'anus', title: '肛門', kind: 'part', groups: [['肛門']] },
   { key: 'hair', title: '髪型', kind: 'part', groups: [['髪型']] },
   { key: 'expr', title: '表情', kind: 'part', groups: [['表情']] },
   { key: 'cl0', title: '服装', kind: 'clothes', slot: 0 },
@@ -54,9 +56,9 @@ const normCat = c => CAT_ALIAS[c] || c;
 const catDisp = c => c === '背景セット' ? '背景' : c;
 const Q_CAT = '品質向上';
 const QID = l => Q_CAT + '_' + l;
-const GAL_CATS = [['ポーズ', ['pose']], ['顔', ['face']], ['体', ['body']], ['髪型', ['hair']], ['表情', ['expr']], ['服装', CL_KEYS], ['アクセサリー', ACC_KEYS], ['背景', ['bg']], ['家具', ['prop0', 'prop1', 'prop2']], ['光と影', ['light']], ['完成品', null], ['サンプル', null]];
+const GAL_CATS = [['ポーズ', ['pose']], ['顔', ['face']], ['体型', ['body']], ['胸', ['chest']], ['お腹', ['belly']], ['お尻', ['hip']], ['太もも', ['thigh']], ['足裏', ['sole']], ['陰部', ['genital']], ['肛門', ['anus']], ['髪型', ['hair']], ['表情', ['expr']], ['服装', CL_KEYS], ['アクセサリー', ACC_KEYS], ['背景', ['bg']], ['家具', ['prop0', 'prop1', 'prop2']], ['光と影', ['light']], ['完成品', null], ['サンプル', null]];
 /* 旧ギャラリー分類名の読み替え（壁・床は無くなったのでポーズ扱い） */
-const GC_ALIAS = { '背景セット': '背景', '道具': '家具', '照明': '光と影' };
+const GC_ALIAS = { '背景セット': '背景', '道具': '家具', '照明': '光と影', '体': '体型' };
 const gcName = n => GC_ALIAS[n] || n;
 /* r310: ギャラリー移行用 旧タイトル→新タイトル（2026-11-23の修正TSVから作成。3件の修正系プロンプトは含まない） */
 const OLD_TO_NEW = {
@@ -124,12 +126,14 @@ const gcOf = g => (g && GAL_CATS.some(c => c[0] === gcName(g.gc))) ? gcName(g.gc
 const LOOK_CATS = [
   { key: 'pose', name: 'ポーズ・カメラ', pose: true },
   { key: 'face', name: '顔', cats: ['顔'] },
-  { key: 'body', name: '体', cats: ['体'] },
+  { key: 'body', name: '体型', cats: ['体', '体型'] },
   { key: 'chest', name: '胸', cats: ['胸'] },
   { key: 'belly', name: 'お腹', cats: ['お腹'] },
   { key: 'hip', name: 'お尻', cats: ['お尻'] },
   { key: 'thigh', name: '太もも', cats: ['太もも'] },
   { key: 'sole', name: '足裏', cats: ['足裏'] },
+  { key: 'genital', name: '陰部', cats: ['陰部'] },
+  { key: 'anus', name: '肛門', cats: ['肛門'] },
   { key: 'hair', name: '髪型', cats: ['髪型'] },
   { key: 'expr', name: '表情', cats: ['表情'] },
   { key: 'cloth', name: '服装', cats: ['服装'] },
@@ -1623,18 +1627,96 @@ window.delItem = async (kind, id) => {
 /* ---------- ギャラリー ---------- */
 const GAL_SORTS = SORTS.filter(s => s[0] !== 'def');
 function galList() { return sortList(galLive().filter(g => gcOf(g) === galCat), galSort, g => g.name || ''); }
+let galMode = ''; /* r314: '' | 'del' | 'apply' */
+let galSel = []; /* r314: 選択した順に保持（同じ欄は後から足した順に全部入る） */
 function renderGal() {
   if (!D) return tokenCard();
   const list = galList();
   const cnt = {};
   for (const g of galLive()) cnt[gcOf(g)] = (cnt[gcOf(g)] || 0) + 1;
   const migN = countMigratableGallery();
-  return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${migN ? `<div class="row"><button class="b wide" onclick="migrateGalleryPoses()">古いポーズを新しいタイトルに差し替え（${migN}件）</button></div>` : ''}</div>
-  ${list.length ? `<div class="grid">${list.map(g => `<div class="gt" data-id="${esc(g.id)}">
+  const bulkRow = galMode ? '' : `<div class="row galbulk"><button class="b red" onclick="enterGalMode('del')">一括削除</button><button class="b hot" onclick="enterGalMode('apply')">一括反映</button></div>`;
+  const bulkBar = galMode ? `<div style="height:72px"></div><div class="bulkbar"><span class="bulkn">${galSel.length}件選択中</span><button class="b" onclick="bulkGalBack()">戻る</button>${galMode === 'del' ? `<button class="b red" onclick="bulkGalDelete()">一括削除</button>` : `<button class="b hot" onclick="bulkGalApply()">一括反映</button>`}</div>` : '';
+  return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${bulkRow}${migN ? `<div class="row"><button class="b wide" onclick="migrateGalleryPoses()">古いポーズを新しいタイトルに差し替え（${migN}件）</button></div>` : ''}</div>
+  ${list.length ? `<div class="grid">${list.map(g => `<div class="gt${galSel.includes(g.id) ? ' sel' : ''}${galMode === 'apply' && !String(g.text || '').trim() && !g.snap ? ' dim' : ''}" data-id="${esc(g.id)}">
       <div class="ph"><img data-src="${esc(g.thumb || g.img)}" alt=""></div>
       <div class="gn">${esc(g.name || '')}</div>
-    </div>`).join('')}</div>` : `<div class="card empty">${ICON.gal}<span>まだない</span></div>`}`;
+    </div>`).join('')}</div>` : `<div class="card empty">${ICON.gal}<span>まだない</span></div>`}${bulkBar}`;
 }
+window.enterGalMode = m => { galMode = m; galSel = []; render(); window.scrollTo(0, 0); };
+window.bulkGalBack = () => { galMode = ''; galSel = []; render(); };
+function toggleGalSel(id) {
+  const g = galById(id);
+  if (!g) return;
+  if (galMode === 'apply' && !String(g.text || '').trim() && !g.snap) { status('文章が無い物は反映できないよ', false); return; }
+  const i = galSel.indexOf(id);
+  if (i >= 0) galSel.splice(i, 1); else galSel.push(id);
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+}
+window.bulkGalDelete = async () => {
+  const ids = galSel.slice();
+  if (!ids.length) { status('選んでないよ', false); return; }
+  if (!(await ask(ids.length + '件を削除する？', '削除する', 'やめる'))) return;
+  const removed = [];
+  U.gallery = (U.gallery || []).filter(x => { if (ids.includes(x.id)) { removed.push(x); return false; } return true; });
+  U.galleryDel = [...new Set([...(U.galleryDel || []), ...ids])];
+  if (gEdit && ids.includes(gEdit.id)) { gEdit = null; resetAttach(); }
+  galMode = ''; galSel = [];
+  render();
+  const ok = await saveUser(false);
+  if (ok) status('削除したよ', true);
+  if (tok()) for (const g of removed) { if (!galImgInUse(g.img, g.id)) delFile(g.img).catch(() => {}); if (g.thumb && !galImgInUse(g.thumb, g.id)) delFile(g.thumb).catch(() => {}); }
+};
+/* r314: 一括反映のコア。選んだ順に反映し、同じ欄に複数入る時は文章をつなげて全部入れる（上書きしない） */
+function bulkApplyCore(items) {
+  const filled = new Set();
+  let applied = 0;
+  for (const g of items) {
+    if (!g) continue;
+    if (!String(g.text || '').trim() && !g.snap) continue;
+    const keys = applyKeysFor(g);
+    if (!keys) {
+      restoreSnap(g.snap);
+      if (g.outEdit && g.text && assemble() !== g.text) st.outputEdit = g.text;
+      filled.clear();
+      for (const k of JOIN_KEYS) if (st.sel[k]) filled.add(k);
+    } else {
+      const sel = (g.snap && g.snap.sel) || {};
+      for (const k of keys) {
+        const slot = SLOTS.find(x => x.key === k);
+        const row = restoreRow(slot, sel[k]);
+        if (!row) { if (!filled.has(k)) st.sel[k] = row; continue; }
+        if (filled.has(k) && st.sel[k] && st.sel[k].text && row.text) {
+          const prev = st.sel[k];
+          st.sel[k] = Object.assign({}, prev, { label: (prev.label || '') + '＋' + (row.label || ''), text: prev.text + '\n' + row.text, edited: true });
+        } else {
+          st.sel[k] = row;
+        }
+        filled.add(k);
+      }
+      ensureLock();
+      st.outputEdit = null;
+    }
+    g.n = (g.n || 0) + 1; g.last = now();
+    applied++;
+  }
+  return applied;
+}
+window.bulkApplyCore = bulkApplyCore;
+window.bulkGalApply = () => {
+  const items = galSel.map(id => galById(id)).filter(Boolean);
+  if (!items.length) { status('選んでないよ', false); return; }
+  if (gEdit) { gEdit = null; resetAttach(); }
+  const n = bulkApplyCore(items);
+  galMode = ''; galSel = [];
+  st.list = ''; hideSug();
+  scheduleSave();
+  tab = 'make'; LS.set('pr_tab', tab);
+  render(); window.scrollTo(0, 0);
+  status(n + '件を反映したよ', true);
+};
 window.setGalSort = k => { galSort = k; LS.set('pr_sort_gal', k); render(); };
 window.setGalCat = n => { galCat = n; LS.set('pr_galcat', n); render(); };
 let imgQ = [], imgBusy = 0;
@@ -2591,7 +2673,7 @@ function bindOnce() {
   }, null);
   app.addEventListener('click', ev => {
     const gt = ev.target.closest && ev.target.closest('.gt');
-    if (gt && app.contains(gt)) openGal(gt.dataset.id);
+    if (gt && app.contains(gt)) { if (galMode) toggleGalSel(gt.dataset.id); else openGal(gt.dataset.id); }
   });
 }
 
