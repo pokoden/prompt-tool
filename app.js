@@ -1,4 +1,4 @@
-/* プロンプト作成 r323 */
+/* プロンプト作成 r324 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
