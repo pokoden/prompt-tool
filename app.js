@@ -1,4 +1,4 @@
-/* プロンプト作成 r320 */
+/* プロンプト作成 r321 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1641,7 +1641,8 @@ window.delItem = async (kind, id) => {
 };
 
 /* ---------- ギャラリー ---------- */
-const GAL_SORTS = SORTS.filter(s => s[0] !== 'def');
+const GAL_SORTS = SORTS.filter(s => s[0] !== 'def' && s[0] !== 'use'); /* r321: ギャラリー側に「ギャラリーが多い順」は出さない */
+if (!GAL_SORTS.some(s => s[0] === galSort)) galSort = 'add';
 function galList() { return sortList(galLive().filter(g => gcOf(g) === galCat && (!galSub || galSubOf(g) === galSub)), galSort, g => g.name || ''); }
 /* r318: 今の分類の小分類チップ（2種類以上ある時だけ。完成品・サンプルには出さない） */
 function galSubRow() {
@@ -1991,7 +1992,7 @@ function openGal(id, from) {
   $('gClose').onclick = ev => { ev.stopPropagation(); closeModal(); };
   if (!bare) $('gCopy').onclick = ev => { ev.stopPropagation(); copyText(g.text || ''); };
   if (!bare) $('gApply').onclick = ev => { ev.stopPropagation(); closeModal(); applyGal(id); };
-  $('gEdit').onclick = ev => { ev.stopPropagation(); closeModal(); editGal(id); };
+  $('gEdit').onclick = ev => { ev.stopPropagation(); closeModal(); editGalToAdd(id); };
   $('gDel').onclick = async ev => {
     ev.stopPropagation();
     const target = galPromptTarget(g);
@@ -2032,6 +2033,36 @@ function snapAssemble(snap) {
     return slot ? snapRowText(slot, sel[key]) : '';
   }).filter(Boolean).join('\n');
 }
+/* r321: ギャラリーの編集は、単体の見本なら追加タブの手入力フォームに飛んで直す。
+   完成品など単体でない物は従来どおり作成タブで組み直す（editGal） */
+let addEdit = null; /* {kind:'pose'|'part', id, gid} */
+function editGalToAdd(id) {
+  const g = galById(id);
+  if (!g) return;
+  const t = galPromptTarget(g);
+  const p = t ? (t.kind === 'pose' ? poseById(t.id) : partById(t.id)) : null;
+  if (!t || !p) { editGal(id); return; }
+  if (t.kind === 'pose') {
+    LS.set('pr_addcat', 'pose');
+    LS.set('pr_addsub_pose', p.cat || '');
+    LS.set('pr_addppl', p.people || '1人');
+  } else {
+    const c = lookCatOfPart(p);
+    if (!c) { editGal(id); return; }
+    LS.set('pr_addcat', c.key);
+    LS.set('pr_addsub_' + c.key, p.sub || '');
+  }
+  addEdit = { kind: t.kind, id: t.id, gid: id };
+  if (typeof gEdit !== 'undefined' && gEdit) { gEdit = null; resetAttach(); }
+  tab = 'add'; LS.set('pr_tab', tab);
+  render(); window.scrollTo(0, 0);
+  if ($('na_lab')) $('na_lab').value = t.kind === 'pose' ? (p.title || '') : (p.label || '');
+  if ($('na_tx')) $('na_tx').value = t.kind === 'pose' ? (p.body || '') : (p.text || '');
+  if (t.kind === 'pose' && $('na_zm')) $('na_zm').value = p.zoom || '';
+  status('ギャラリーの見本を編集中だよ', true);
+}
+window.editGalToAdd = editGalToAdd;
+window.cancelAddEdit = () => { addEdit = null; tab = 'gal'; LS.set('pr_tab', tab); render(); };
 function editGal(id) {
   const g = galById(id);
   if (!g) return;
@@ -2235,14 +2266,15 @@ function renderAdd() {
   pickLists.na_cat = () => LOOK_CATS.map(lookCatName);
   pickLists.na_sub = () => subsForLook(c);
   return `<div class="card addf">
-    <div class="bt">${ICON.add}<span>手入力で追加</span></div>
+    <div class="bt">${ICON.add}<span>${addEdit ? 'ギャラリーの見本を編集' : '手入力で追加'}</span></div>
     <div class="ppl addRow"><span class="pl">分類</span>${comboHTML('na_cat', '分類', lookCatName(c))}</div>
     ${c.pose ? `<div class="ppl addRow"><span class="pl">人数</span><select id="na_ppl" onchange="setAddPpl(this.value)">${ADD_PPL.map(x => `<option${x === ppl ? ' selected' : ''}>${x}</option>`).join('')}</select></div>` : ''}
     ${comboHTML('na_sub', c.pose ? 'ポーズの分類' : '小分類', sub0)}
     <input id="na_lab" type="text" placeholder="タイトル" autocomplete="off">
     <textarea id="na_tx" placeholder="本文"></textarea>
     ${c.pose ? `<textarea id="na_zm" class="short" placeholder="ズーム"></textarea>` : ''}
-    <button class="b wide" onclick="addPart()">${ICON.add}追加する</button>
+    <button class="b wide" onclick="addPart()">${ICON.add}${addEdit ? '直して保存' : '追加する'}</button>
+    ${addEdit ? `<button class="b wide sub" onclick="cancelAddEdit()">やめる</button>` : ''}
   </div>`;
 }
 window.setAddCat = v => { const c = LOOK_CATS.find(x => x.key === v); if (c) switchAddCat(c); };
@@ -2255,6 +2287,42 @@ window.addPart = async () => {
   const text = $('na_tx').value || '';
   const sub = (($('na_sub') && $('na_sub').value) || '').trim();
   if (!label) { status('タイトルを入れてね', false); $('na_lab').focus(); return; }
+  if (addEdit) {
+    /* r321: ギャラリーから来た編集。新規追加せず、今のプロンプトを上書きする */
+    const pid = addEdit.id, gid = addEdit.gid;
+    if (addEdit.kind === 'pose' && c.pose) {
+      const people = ($('na_ppl') && $('na_ppl').value) || '1人';
+      const patch = { title: label, body: text, zoom: ($('na_zm') && $('na_zm').value) || '', people };
+      if (sub) {
+        patch.cat = poseCat(sub);
+        const g0 = allPoses().find(p => p.cat === patch.cat && p.catGroup);
+        if (g0) patch.catGroup = g0.catGroup;
+      }
+      U.posesExtra = U.posesExtra || [];
+      if (U.posesExtra.some(x => x.id === pid)) Object.assign(U.posesExtra.find(x => x.id === pid), patch);
+      else { U.poseEdit = U.poseEdit || {}; U.poseEdit[pid] = Object.assign({}, U.poseEdit[pid] || {}, patch); }
+      const g2 = galById(gid); if (g2) { g2.name = label; g2.text = text; }
+      LS.set('pr_addppl', people);
+    } else if (addEdit.kind === 'part' && !c.pose) {
+      const cat = partCatFor(c, sub);
+      const patch = { cat, sub: sub || cat, label, text };
+      U.partsExtra = U.partsExtra || [];
+      if (U.partsExtra.some(x => x.id === pid)) Object.assign(U.partsExtra.find(x => x.id === pid), patch);
+      else { U.partsEdit = U.partsEdit || {}; U.partsEdit[pid] = Object.assign({}, U.partsEdit[pid] || {}, patch); }
+      const g2 = galById(gid); if (g2) { g2.name = label; g2.text = text; }
+    } else {
+      status('分類が元の物と違うから直せないよ。やめるで戻ってね', false);
+      return;
+    }
+    addEdit = null;
+    LS.set('pr_addcat', c.key);
+    LS.set('pr_addsub_' + c.key, sub);
+    tab = 'gal'; LS.set('pr_tab', tab);
+    render();
+    status('直したよ', true);
+    saveUser(false).then(ok => { if (ok) status('直して保存したよ', true); });
+    return;
+  }
   if (c.pose) {
     const problems = checkPoseTitle(label);
     if (problems.length) {
