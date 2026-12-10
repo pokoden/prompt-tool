@@ -1,4 +1,4 @@
-/* プロンプト作成 r316 */
+/* プロンプト作成 r317 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -665,6 +665,18 @@ function ask(msg, yes, no) {
     $('askYes').onclick = () => { closeModal(); res(true); };
     $('askNo').onclick = () => { closeModal(); res(false); };
     $('modal').onclick = ev => { if (ev.target === $('modal')) { closeModal(); res(false); } };
+  });
+}
+/* r317: ギャラリー削除の3択（画像だけ／プロンプトも一緒に／やめる） */
+function askGalDel(g, target, n) {
+  return new Promise(res => {
+    modal(`<div class="ask">「${esc(g.name || '')}」を削除する？<br>プロンプト「${esc(target.label || '')}」の画像は全部で${n}件あるよ</div>
+    <div class="row two"><button class="sub" id="askImg">画像だけ消す</button><button class="b" id="askPrompt">プロンプトも一緒に消す</button></div>
+    <div class="row"><button class="sub wide" id="askCancel">やめる</button></div>`, 'small');
+    $('askImg').onclick = () => { closeModal(); res('img'); };
+    $('askPrompt').onclick = () => { closeModal(); res('prompt'); };
+    $('askCancel').onclick = () => { closeModal(); res(null); };
+    $('modal').onclick = ev => { if (ev.target === $('modal')) { closeModal(); res(null); } };
   });
 }
 function showBody(title, body, zoom) {
@@ -1748,6 +1760,62 @@ function hydrateImgs() {
   });
 }
 function galById(id) { return (U.gallery || []).find(g => g.id === id); }
+/* r317: ギャラリー画像が「単体のプロンプト」の見本かどうかを判定し、そのプロンプトを返す。
+   分類の担当スロット（galRowKeys）の中にプロンプトが1つだけある時だけ単体とみなす。
+   完成品・組み合わせ（服装セット等）・snapが無い物は null（画像だけ削除の対象）。 */
+function galPromptTarget(g) {
+  if (!g) return null;
+  const gc = gcOf(g);
+  if (gc === '完成品') return null;
+  let keys = galRowKeys(gc);
+  if (!keys) keys = ['size', 'lock']; /* サンプル分類は画像サイズ・品質向上の単体 */
+  const sel = (g.snap && g.snap.sel) || {};
+  const refs = [];
+  for (const k of keys) {
+    const v = sel[k];
+    if (!v) continue;
+    const id = legacyId(k, v);
+    if (!id) continue;
+    const kind = k === 'pose' ? 'pose' : 'part';
+    if (!refs.some(r => r.kind === kind && r.id === id)) refs.push({ kind, id });
+  }
+  if (refs.length !== 1) return null;
+  const t = refs[0];
+  const rec = t.kind === 'pose' ? poseById(t.id) : partById(t.id);
+  if (!rec) return null;
+  t.label = t.kind === 'pose' ? rec.title : rec.label;
+  return t;
+}
+/* そのプロンプトの見本画像（単体と判定できる物だけ。完成品は含めない） */
+function galPromptImages(kind, id) {
+  return galLive().filter(h => { const t = galPromptTarget(h); return t && t.kind === kind && t.id === id; });
+}
+/* プロンプト自体の削除（delItemと同じデータ操作） */
+function deletePromptCore(kind, id) {
+  if (kind === 'pose') {
+    U.posesExtra = (U.posesExtra || []).filter(x => x.id !== id);
+    U.poseDelete = [...new Set([...(U.poseDelete || []), id])];
+  } else {
+    U.partsExtra = (U.partsExtra || []).filter(x => x.id !== id);
+    U.partsDelete = [...new Set([...(U.partsDelete || []), id])];
+  }
+}
+/* r317: プロンプトと、その見本画像を全部まとめて消す（保存と描画は呼び出し側） */
+function deleteGalWithPrompt(g) {
+  const t = galPromptTarget(g);
+  if (!t) return null;
+  const imgs = galPromptImages(t.kind, t.id);
+  const ids = imgs.map(x => x.id);
+  U.gallery = (U.gallery || []).filter(x => !ids.includes(x.id));
+  U.galleryDel = [...new Set([...(U.galleryDel || []), ...ids])];
+  deletePromptCore(t.kind, t.id);
+  if (gEdit && ids.includes(gEdit.id)) { gEdit = null; resetAttach(); }
+  return { kind: t.kind, id: t.id, label: t.label, removed: imgs };
+}
+window.galPromptTarget = galPromptTarget;
+window.galPromptImages = galPromptImages;
+window.deleteGalWithPrompt = deleteGalWithPrompt;
+window.galDelState = () => ({ poseDelete: (U.poseDelete || []).slice(), partsDelete: (U.partsDelete || []).slice(), galleryDel: (U.galleryDel || []).slice(), gallery: (U.gallery || []).map(g => g.id), posesExtra: (U.posesExtra || []).map(p => p.id), partsExtra: (U.partsExtra || []).map(p => p.id) });
 function bindFsSwipe(m, onClose, onNav, onTap) {
   const img = m.querySelector('.fsimg');
   const box = m.querySelector('.mbox.fs');
@@ -1878,6 +1946,19 @@ function openGal(id, from) {
   $('gEdit').onclick = ev => { ev.stopPropagation(); closeModal(); editGal(id); };
   $('gDel').onclick = async ev => {
     ev.stopPropagation();
+    const target = galPromptTarget(g);
+    if (target) {
+      const choice = await askGalDel(g, target, galPromptImages(target.kind, target.id).length);
+      if (!choice) { openGal(id); return; }
+      if (choice === 'prompt') {
+        const r = deleteGalWithPrompt(g);
+        render();
+        const ok = await saveUser(false);
+        if (ok) status(`プロンプトと画像${r.removed.length}件を削除したよ`, true);
+        if (tok()) for (const x of r.removed) { if (!galImgInUse(x.img, x.id)) delFile(x.img).catch(() => {}); if (x.thumb && !galImgInUse(x.thumb, x.id)) delFile(x.thumb).catch(() => {}); }
+        return;
+      }
+    }
     if (!(await ask(`「${g.name || ''}」を削除する？`, '削除', 'やめる'))) { openGal(id); return; }
     U.gallery = (U.gallery || []).filter(x => x.id !== id);
     U.galleryDel = [...new Set([...(U.galleryDel || []), id])];
