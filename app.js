@@ -1,4 +1,4 @@
-/* プロンプト作成 r317 */
+/* プロンプト作成 r318 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -144,7 +144,7 @@ const LOOK_CATS = [
   { key: 'size', name: '画像サイズ', cats: ['画像サイズ'] },
   { key: 'quality', name: '品質向上', cats: ['品質向上'] }
 ];
-const SORTS = [['def', '標準'], ['add', '最近追加'], ['use', '使用回数が多い'], ['name', '名前順'], ['last', '最近使った']];
+const SORTS = [['def', '標準'], ['add', '最近追加'], ['use', 'ギャラリーが多い順'], ['name', '名前順'], ['last', '最近使った']];
 const ICON = {
   make: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
   look: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -450,7 +450,7 @@ function sortList(arr, mode, nameOf) {
   const a = arr.slice();
   const nm = nameOf || (x => x.label || x.title || x.name || '');
   if (mode === 'add') a.sort((x, y) => ((y.at || '') > (x.at || '') ? 1 : (y.at || '') < (x.at || '') ? -1 : 0) || ((y._ix || 0) - (x._ix || 0)));
-  else if (mode === 'use') a.sort((x, y) => ((use[y.id] && use[y.id].n) || y.n || 0) - ((use[x.id] && use[x.id].n) || x.n || 0));
+  else if (mode === 'use') a.sort((x, y) => galSortVal(y) - galSortVal(x));
   else if (mode === 'last') {
     const l = x => (use[x.id] && use[x.id].at) || x.last || '';
     a.sort((x, y) => (l(y) > l(x) ? 1 : l(y) < l(x) ? -1 : 0));
@@ -1000,7 +1000,7 @@ function showSug(key, q, forceAll) {
   const single = filtered.length === 1;
   const curId = st.sel[key] && st.sel[key].id;
   const sorts = `<div class="sorts">${SORTS.map(([k, n]) => `<button class="sc${listSort === k ? ' on' : ''}" data-sort="${k}">${n}</button>`).join('')}</div>`;
-  const opt = it => { const n = (U.use && U.use[it.id] && U.use[it.id].n) || 0; return `<button class="opt${curId === it.id ? ' cur' : ''}" data-id="${esc(it.id)}">${saved && !saved.has(it.id) ? '<span class="mi">未</span>' : ''}${esc(it.label)}${n ? `<span class="cnt">${n}</span>` : ''}</button>`; };
+  const opt = it => { const n = galCountFor(slot.kind === 'pose' ? 'pose' : 'part', it.id); return `<button class="opt${curId === it.id ? ' cur' : ''}" data-id="${esc(it.id)}">${saved && !saved.has(it.id) ? '<span class="mi">未</span>' : ''}${esc(it.label)}${n ? `<span class="cnt">${n}</span>` : ''}</button>`; };
   box.innerHTML = sorts + (flatItems ? flatItems.map(opt).join('') : filtered.map(g => {
     if (single) return g.items.map(opt).join('');
     const open = filtering || st.og.has(g.group);
@@ -1288,7 +1288,7 @@ function renderLook() {
       let last = null, html = '';
       for (const it of items) {
         if (look.sort === 'def' && it.sub !== last) { html += `<div class="g">${esc(it.sub || '')}</div>`; last = it.sub; }
-        const n = (U.use && U.use[it.id] && U.use[it.id].n) || 0;
+        const n = galCountFor(it.kind, it.id);
         html += `<div class="swipe-wrap" data-kind="${it.kind}" data-id="${esc(it.id)}">
           <div class="swipe-under"><button class="mini dan" onclick="delItem('${it.kind}','${esc(it.id)}')">削除</button></div>
           <div class="li lp swipe-row" data-kind="${it.kind}" data-id="${esc(it.id)}">
@@ -1642,8 +1642,23 @@ window.delItem = async (kind, id) => {
 
 /* ---------- ギャラリー ---------- */
 const GAL_SORTS = SORTS.filter(s => s[0] !== 'def');
-function galList() { return sortList(galLive().filter(g => gcOf(g) === galCat), galSort, g => g.name || ''); }
+function galList() { return sortList(galLive().filter(g => gcOf(g) === galCat && (!galSub || galSubOf(g) === galSub)), galSort, g => g.name || ''); }
+/* r318: 今の分類の小分類チップ（2種類以上ある時だけ。完成品・サンプルには出さない） */
+function galSubRow() {
+  if (galCat === '完成品' || galCat === 'サンプル') return '';
+  const cnt = new Map();
+  for (const g of galLive()) {
+    if (gcOf(g) !== galCat) continue;
+    const s = galSubOf(g);
+    if (s) cnt.set(s, (cnt.get(s) || 0) + 1);
+  }
+  if (cnt.size < 2) return '';
+  const subs = [...cnt.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
+  return `<div class="chips gsubs"><button class="chip${!galSub ? ' on' : ''}" onclick="setGalSub('')">全部</button>${subs.map(([s, c]) => `<button class="chip${galSub === s ? ' on' : ''}" onclick="setGalSub('${esc(s)}')">${esc(s)}<span class="gcn">${c}</span></button>`).join('')}</div>`;
+}
 let galMode = ''; /* r314: '' | 'del' | 'apply' */
+let galSub = ''; /* r318: 小分類の絞り込み（'' は全部） */
+window.setGalSub = s => { galSub = s || ''; render(); };
 let galSel = []; /* r314: 選択した順に保持（同じ欄は後から足した順に全部入る） */
 function renderGal() {
   if (!D) return tokenCard();
@@ -1653,7 +1668,7 @@ function renderGal() {
   const migN = countMigratableGallery();
   const bulkRow = galMode ? '' : `<div class="row galbulk"><button class="b red" onclick="enterGalMode('del')">一括削除</button><button class="b hot" onclick="enterGalMode('apply')">一括反映</button></div>`;
   const bulkBar = galMode ? `<div style="height:72px"></div><div class="bulkbar"><span class="bulkn">${galSel.length}件選択中</span><button class="b" onclick="bulkGalBack()">戻る</button>${galMode === 'del' ? `<button class="b red" onclick="bulkGalDelete()">一括削除</button>` : `<button class="b hot" onclick="bulkGalApply()">一括反映</button>`}</div>` : '';
-  return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${bulkRow}${migN ? `<div class="row"><button class="b wide" onclick="migrateGalleryPoses()">古いポーズを新しいタイトルに差し替え（${migN}件）</button></div>` : ''}</div>
+  return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${galSubRow()}${bulkRow}${migN ? `<div class="row"><button class="b wide" onclick="migrateGalleryPoses()">古いポーズを新しいタイトルに差し替え（${migN}件）</button></div>` : ''}</div>
   ${list.length ? `<div class="grid">${list.map(g => `<div class="gt${galSel.includes(g.id) ? ' sel' : ''}${galMode === 'apply' && !String(g.text || '').trim() && !g.snap ? ' dim' : ''}" data-id="${esc(g.id)}">
       <div class="ph"><img data-src="${esc(g.thumb || g.img)}" alt=""></div>
       <div class="gn">${esc(g.name || '')}</div>
@@ -1734,7 +1749,7 @@ window.bulkGalApply = () => {
   status(n + '件を反映したよ', true);
 };
 window.setGalSort = k => { galSort = k; LS.set('pr_sort_gal', k); render(); };
-window.setGalCat = n => { galCat = n; LS.set('pr_galcat', n); render(); };
+window.setGalCat = n => { galCat = n; galSub = ''; LS.set('pr_galcat', n); render(); };
 let imgQ = [], imgBusy = 0;
 function fetchImg(path) {
   if (imgCache.has(path)) return Promise.resolve(imgCache.get(path));
@@ -1790,6 +1805,39 @@ function galPromptTarget(g) {
 function galPromptImages(kind, id) {
   return galLive().filter(h => { const t = galPromptTarget(h); return t && t.kind === kind && t.id === id; });
 }
+/* r318: プロンプトごとの見本画像の件数（バッジと並び替え用。1回の走査で数えてキャッシュする） */
+let _galCntKey = '', _galCntMap = null;
+function galCountMap() {
+  const key = [(U.gallery || []).length, (U.galleryDel || []).length, U.updatedAt || '', (U.posesExtra || []).length, (U.partsExtra || []).length, (U.poseDelete || []).length, (U.partsDelete || []).length].join('|');
+  if (_galCntMap && _galCntKey === key) return _galCntMap;
+  const m = new Map();
+  for (const g of galLive()) {
+    const t = galPromptTarget(g);
+    if (!t) continue;
+    const k = t.kind + ':' + t.id;
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  _galCntKey = key; _galCntMap = m;
+  return m;
+}
+function galCountFor(kind, id) { return galCountMap().get(kind + ':' + id) || 0; }
+window.galCountFor = galCountFor;
+/* 並び替え「ギャラリーが多い順」の値：プロンプトは自分の見本件数、ギャラリー画像はそのプロンプトの見本件数 */
+function galSortVal(x) {
+  if (!x) return 0;
+  if ('img' in x) { const t = galPromptTarget(x); return t ? galCountFor(t.kind, t.id) : 0; }
+  if (x.id) { const kind = x.kind || (poseById(x.id) ? 'pose' : 'part'); return galCountFor(kind, x.id); }
+  return 0;
+}
+/* r318: ギャラリー画像の小分類（ポーズは分類、部品は小分類） */
+function galSubOf(g) {
+  const t = galPromptTarget(g);
+  if (!t) return '';
+  if (t.kind === 'pose') { const p = poseById(t.id); return p ? (p.cat || '') : ''; }
+  const p = partById(t.id);
+  return p ? (p.sub || p.cat || '') : '';
+}
+window.galSubOf = galSubOf;
 /* プロンプト自体の削除（delItemと同じデータ操作） */
 function deletePromptCore(kind, id) {
   if (kind === 'pose') {
