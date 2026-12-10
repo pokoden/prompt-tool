@@ -1,4 +1,4 @@
-/* プロンプト作成 r321 */
+/* プロンプト作成 r322 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1806,6 +1806,49 @@ function galPromptTarget(g) {
 function galPromptImages(kind, id) {
   return galLive().filter(h => { const t = galPromptTarget(h); return t && t.kind === kind && t.id === id; });
 }
+/* r322: プロンプトを上書きしたら、その見本画像全部に名前・本文・分類を写す。
+   分類が変わっていたら、ギャラリー側の分類とスナップの置き場所も一緒に移す */
+function syncGalForPrompt(kind, pid) {
+  const p = kind === 'pose' ? poseById(pid) : partById(pid);
+  if (!p) return 0;
+  const label = kind === 'pose' ? (p.title || '') : (p.label || '');
+  const text = kind === 'pose' ? (p.body || '') : (p.text || '');
+  let newGc = null, newKeys = null;
+  if (kind === 'pose') { newGc = 'ポーズ'; newKeys = ['pose']; }
+  else {
+    const c = lookCatOfPart(p);
+    if (!c) return 0;
+    newGc = gcName(c.name);
+    const row = GAL_CATS.find(x => x[0] === newGc);
+    newKeys = row && row[1] && row[1].length ? row[1] : [c.key];
+  }
+  const items = galPromptImages(kind, pid);
+  for (const g of items) {
+    g.name = label; g.text = text;
+    let itemGc = newGc, itemKeys = newKeys;
+    if (!GAL_CATS.some(x => x[0] === newGc)) {
+      /* 品質向上・画像サイズなど、ギャラリー分類が無い物は今の分類（サンプル）のまま */
+      itemGc = gcOf(g);
+      const row = GAL_CATS.find(x => x[0] === itemGc);
+      itemKeys = row && row[1] && row[1].length ? row[1] : ['size', 'lock'];
+    }
+    const sel = g.snap && g.snap.sel;
+    if (sel) {
+      let entry = null, oldKey = null;
+      for (const k of Object.keys(sel)) {
+        const v = sel[k];
+        if (v && legacyId(k, v) === pid) { entry = v; oldKey = k; break; }
+      }
+      if (entry) {
+        entry.label = label; entry.text = text;
+        if (oldKey && !itemKeys.includes(oldKey)) { delete sel[oldKey]; sel[itemKeys[0]] = entry; }
+      }
+    }
+    if (GAL_CATS.some(x => x[0] === itemGc)) g.gc = itemGc;
+  }
+  return items.length;
+}
+window.syncGalForPrompt = syncGalForPrompt;
 /* r318: プロンプトごとの見本画像の件数（バッジと並び替え用。1回の走査で数えてキャッシュする） */
 let _galCntKey = '', _galCntMap = null;
 function galCountMap() {
@@ -2301,7 +2344,7 @@ window.addPart = async () => {
       U.posesExtra = U.posesExtra || [];
       if (U.posesExtra.some(x => x.id === pid)) Object.assign(U.posesExtra.find(x => x.id === pid), patch);
       else { U.poseEdit = U.poseEdit || {}; U.poseEdit[pid] = Object.assign({}, U.poseEdit[pid] || {}, patch); }
-      const g2 = galById(gid); if (g2) { g2.name = label; g2.text = text; }
+      syncGalForPrompt('pose', pid);
       LS.set('pr_addppl', people);
     } else if (addEdit.kind === 'part' && !c.pose) {
       const cat = partCatFor(c, sub);
@@ -2309,7 +2352,7 @@ window.addPart = async () => {
       U.partsExtra = U.partsExtra || [];
       if (U.partsExtra.some(x => x.id === pid)) Object.assign(U.partsExtra.find(x => x.id === pid), patch);
       else { U.partsEdit = U.partsEdit || {}; U.partsEdit[pid] = Object.assign({}, U.partsEdit[pid] || {}, patch); }
-      const g2 = galById(gid); if (g2) { g2.name = label; g2.text = text; }
+      syncGalForPrompt('part', pid);
     } else {
       status('分類が元の物と違うから直せないよ。やめるで戻ってね', false);
       return;
@@ -2341,6 +2384,7 @@ window.addPart = async () => {
       }
       if (U.posesExtra.some(x => x.id === dup.id)) Object.assign(U.posesExtra.find(x => x.id === dup.id), patch);
       else { U.poseEdit = U.poseEdit || {}; U.poseEdit[dup.id] = Object.assign({}, U.poseEdit[dup.id] || {}, patch); }
+      syncGalForPrompt('pose', dup.id);
       LS.set('pr_addppl', people);
       LS.set('pr_addcat', c.key);
       LS.set('pr_addsub_' + c.key, sub);
