@@ -1,4 +1,4 @@
-/* プロンプト作成 r324 */
+/* プロンプト作成 r325 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -127,6 +127,7 @@ let galSort = LS.get('pr_sort_gal', 'add');
 let galCat = gcName(LS.get('pr_galcat', 'ポーズ'));
 if (!GAL_CATS.some(c => c[0] === galCat)) galCat = 'ポーズ';
 let tsvDraft = '';
+let tsvImg = null; // r325: TSVテキスト取込に添付する画像 {blob,thumb,url,name}
 let listSort = LS.get('pr_sort_list', 'def');
 let st = { sel: {}, open: '', list: '', listQ: '', showFull: false, outputEdit: null, og: new Set() };
 let att = { blob: null, url: '', thumb: null, name: '', gc: gcName(LS.get('pr_galcat_save', 'ポーズ')), gcs: [] };
@@ -2426,6 +2427,7 @@ function renderIo() {
   <div class="card">
     <div class="bt">${ICON.copy}<span>TSVテキストで取り込む</span></div>
     <textarea id="tsvTx" class="tsvtx" spellcheck="false" autocomplete="off" autocapitalize="off" oninput="setTsvDraft(this.value)">${esc(tsvDraft)}</textarea>
+    ${tsvImg ? `<div class="nirow"><img src="${tsvImg.url}" alt=""><div class="nif"><div>${esc(tsvImg.name || '添付画像')}</div><div class="impSub">取り込むとギャラリーにも保存されるよ</div></div><button class="px" onclick="dropTsvImg()" aria-label="外す">×</button></div>` : `<label class="pick slim"><span class="pi">${ICON.gal}</span><span>画像を添付</span><input type="file" accept="image/*" onchange="onTsvImg(this)"></label>`}
     <button class="b wide" id="btnTsvTx" onclick="impTsvPaste()">${ICON.io}取り込む</button>
   </div>
   ${D ? renderNi() : ''}
@@ -2619,6 +2621,65 @@ function impParts(rows, head, mode) {
   }
   return n;
 }
+/* r325: TSVテキスト取込への画像添付。取り込むと先頭行の項目として
+   ギャラリーにも保存する。分類は自動分配（ポーズ→ポーズ、部品→その分類） */
+window.onTsvImg = async el => {
+  const f = el.files && el.files[0];
+  el.value = '';
+  if (!f) return;
+  try {
+    const { im, u } = await loadImg(f);
+    const big = await toJpeg(im, 1200, 0.85);
+    const th = await toJpeg(im, 480, 0.8);
+    URL.revokeObjectURL(u);
+    if (tsvImg) URL.revokeObjectURL(tsvImg.url);
+    tsvImg = { blob: big, thumb: th, url: URL.createObjectURL(th), name: f.name || '添付画像' };
+    render();
+  } catch (e) { status('画像を読めなかった', false); }
+};
+window.dropTsvImg = () => { if (tsvImg) URL.revokeObjectURL(tsvImg.url); tsvImg = null; render(); };
+function tsvImgTarget(kind, rows, head) {
+  const get = (c, name) => { const i = head.indexOf(name); return i >= 0 ? String(c[i] || '').trim() : ''; };
+  for (const c of rows) {
+    if (kind === 'pose') {
+      const title = get(c, 'タイトル');
+      if (title) return { name: title, text: get(c, 'プロンプト'), gc: 'ポーズ', poseTitle: title };
+    } else {
+      const label = get(c, '名前') || get(c, 'タイトル');
+      if (label) {
+        let cat = get(c, '分類') || get(c, '今のタブ') || '服装';
+        cat = normCat(cat);
+        const lc = lookCatOf(cat);
+        return { name: label, text: get(c, '本文') || get(c, '新しい本文') || get(c, 'プロンプト'), gc: lc ? (NI_GC[lc.key] || 'サンプル') : 'サンプル', cat, label, lookKey: lc ? lc.key : null };
+      }
+    }
+  }
+  return null;
+}
+window.tsvImgTarget = tsvImgTarget;
+async function saveTsvImgToGallery(kind, rows, head, img) {
+  const t = tsvImgTarget(kind, rows, head);
+  if (!t) return false;
+  const fileId = 'g_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const imgPath = GAL_DIR + fileId + '.jpg', thumbPath = GAL_DIR + fileId + '_t.jpg';
+  await putFile(imgPath, new Uint8Array(await img.blob.arrayBuffer()), 'gallery add');
+  await putFile(thumbPath, new Uint8Array(await img.thumb.arrayBuffer()), 'gallery add');
+  imgCache.set(thumbPath, URL.createObjectURL(img.thumb));
+  imgCache.set(imgPath, URL.createObjectURL(img.blob));
+  let snap = null;
+  if (kind === 'pose') {
+    const p = allPoses().find(x => x.title === t.poseTitle);
+    if (p) snap = { sel: { pose: { id: p.id, label: p.title, text: p.body, zoom: p.zoom || '', people: p.people || '', line: p.line || '', orient: p.orient || '' } } };
+  } else if (t.lookKey) {
+    const lc = LOOK_CATS.find(c => c.key === t.lookKey);
+    const skey = lc ? niSlotKey(lc) : null;
+    const part = allParts().find(x => x.cat === t.cat && x.label === t.label) || allParts().find(x => x.label === t.label);
+    if (skey && part) snap = { sel: { [skey]: { id: part.id, label: part.label, text: part.text } } };
+  }
+  U.gallery = U.gallery || [];
+  U.gallery.unshift({ id: fileId, at: now(), name: t.name, gc: t.gc, text: t.text, snap, outEdit: false, img: imgPath, thumb: thumbPath, n: 0, last: '' });
+  return true;
+}
 window.impTsv = async ev => {
   const f = ev.target.files && ev.target.files[0];
   if (!f) return;
@@ -2631,7 +2692,7 @@ window.impTsvPaste = async () => {
   const v = el ? el.value : tsvDraft;
   if (!String(v || '').trim()) { status('TSVを貼り付けてね', false); return; }
   tsvDraft = v;
-  if (await impTsvText(v)) { tsvDraft = ''; const e2 = $('tsvTx'); if (e2) e2.value = ''; }
+  if (await impTsvText(v, tsvImg)) { tsvDraft = ''; const e2 = $('tsvTx'); if (e2) e2.value = ''; if (tsvImg) { URL.revokeObjectURL(tsvImg.url); tsvImg = null; render(); } }
 };
 /* r309: 取込前にポーズのタイトルを確認する。形式違い・ファイル内重複があれば
    一覧を出して、取り込むかやめるか聞く。タイトルは勝手に直さない。 */
@@ -2663,7 +2724,7 @@ async function impTitleCheck(rows, head) {
     $('modal').onclick = ev => { if (ev.target === $('modal')) done(false); };
   });
 }
-async function impTsvText(text) {
+async function impTsvText(text, img) {
   const all = parseTsv(text);
   if (all.length < 2) { status('取り込む行がないよ', false); return false; }
   const head = all[0].map(s => String(s).trim());
@@ -2689,6 +2750,11 @@ async function impTsvText(text) {
     if (!(await ask(`${(kind === 'pose' ? cats : cats.map(catDisp)).join('・')} を入れ替えますか？`, '入れ替える', 'やめる'))) return false;
   }
   const n = kind === 'pose' ? impPoses(rows, head, mode) : impParts(rows, head, mode);
+  let galSaved = false;
+  if (img) {
+    try { galSaved = await saveTsvImgToGallery(kind, rows, head, img); }
+    catch (e) { status('取り込んだよ。画像の保存だけ失敗した：' + String(e.message || e), false); }
+  }
   syncGalleryTexts();
   refreshSel();
   st.list = '';
