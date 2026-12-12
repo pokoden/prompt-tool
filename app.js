@@ -1737,7 +1737,17 @@ function galPromptTarget(g) {
     const kind = k === 'pose' ? 'pose' : 'part';
     if (!refs.some(r => r.kind === kind && r.id === id)) refs.push({ kind, id });
   }
-  if (refs.length !== 1) return null;
+  if (refs.length !== 1) {
+    /* r326: snapの置き場所が分類の担当スロットと違う単体画像（アクセサリー等）も対象にする。
+       snapの中身が1つだけなら、それがその画像のプロンプト。完成品は上で除外済み。 */
+    const all = Object.entries(sel).filter(([, v]) => v && (v.id || v.label));
+    if (all.length !== 1) return null;
+    const [k, v] = all[0];
+    const id = legacyId(k, v);
+    if (!id) return null;
+    refs.length = 0;
+    refs.push({ kind: k === 'pose' ? 'pose' : 'part', id });
+  }
   const t = refs[0];
   const rec = t.kind === 'pose' ? poseById(t.id) : partById(t.id);
   if (!rec) return null;
