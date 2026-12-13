@@ -219,7 +219,9 @@ function mergeUser(a, b) {
   out.partsDelete = [...new Set([...(e.partsDelete || []), ...(l.partsDelete || [])])];
   out.poseDelete = [...new Set([...(e.poseDelete || []), ...(l.poseDelete || [])])];
   out.galleryDel = [...new Set([...(e.galleryDel || []), ...(l.galleryDel || [])])];
-  out.partsExtra = byIdMerge(e.partsExtra, l.partsExtra);
+  /* r327: 削除済みの追加部品が古いローカルとの合体で復活しないようにする */
+  const pdel = new Set(out.partsDelete);
+  out.partsExtra = byIdMerge(e.partsExtra, l.partsExtra).filter(p => !pdel.has(p.id));
   out.posesExtra = byIdMerge(e.posesExtra, l.posesExtra);
   const use = Object.assign({}, e.use || {});
   for (const [k, v] of Object.entries(l.use || {})) if (!use[k] || (v.at || '') >= (use[k].at || '')) use[k] = v;
@@ -341,7 +343,7 @@ function allParts() {
       }
     }
   }
-  for (const it of (U.partsExtra || [])) list.push(Object.assign({ _ix: 1e6 + ix++ }, it));
+  for (const it of (U.partsExtra || [])) { if (del.has(it.id)) continue; list.push(Object.assign({ _ix: 1e6 + ix++ }, it)); }
   if (U.partOrder) {
     const ixOf = (cat, sub) => {
       const ids = U.partOrder[cat + '\t' + sub];
