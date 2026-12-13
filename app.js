@@ -2145,7 +2145,7 @@ function applyGal(id) {
     if (ed) st.open = ed.key;
   } else {
     const sel = (g.snap && g.snap.sel) || {};
-    for (const k of keys) st.sel[k] = restoreRow(SLOTS.find(s => s.key === k), sel[k]);
+    for (const k of keys) st.sel[k] = restoreRow(SLOTS.find(s => s.key === k), sel[k] || (k === 'acc0' ? sel['アクセサリー'] : null));
     ensureLock();
     st.outputEdit = null;
     const ed = keys.find(k => st.sel[k] && st.sel[k].edited && resolvedText(k));
