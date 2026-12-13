@@ -1,4 +1,4 @@
-/* プロンプト作成 r325 */
+/* プロンプト作成 r328 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -18,12 +18,7 @@ const SLOTS = [
   { key: 'face', title: '顔', kind: 'part', groups: [['顔']] },
   { key: 'body', title: '体型', kind: 'part', groups: [['体'], ['体型']] },
   { key: 'chest', title: '胸', kind: 'part', groups: [['胸']] },
-  { key: 'belly', title: 'お腹', kind: 'part', groups: [['お腹']] },
-  { key: 'hip', title: 'お尻', kind: 'part', groups: [['お尻']] },
-  { key: 'thigh', title: '太もも', kind: 'part', groups: [['太もも']] },
   { key: 'sole', title: '足裏', kind: 'part', groups: [['足裏']] },
-  { key: 'genital', title: '陰部', kind: 'part', groups: [['陰部']] },
-  { key: 'anus', title: '肛門', kind: 'part', groups: [['肛門']] },
   { key: 'hair', title: '髪型', kind: 'part', groups: [['髪型']] },
   { key: 'expr', title: '表情', kind: 'part', groups: [['表情']] },
   { key: 'cl0', title: '服装', kind: 'clothes', slot: 0 },
@@ -56,7 +51,7 @@ const normCat = c => CAT_ALIAS[c] || c;
 const catDisp = c => c === '背景セット' ? '背景' : c;
 const Q_CAT = '品質向上';
 const QID = l => Q_CAT + '_' + l;
-const GAL_CATS = [['ポーズ', ['pose']], ['顔', ['face']], ['体型', ['body']], ['胸', ['chest']], ['お腹', ['belly']], ['お尻', ['hip']], ['太もも', ['thigh']], ['足裏', ['sole']], ['陰部', ['genital']], ['肛門', ['anus']], ['髪型', ['hair']], ['表情', ['expr']], ['服装', CL_KEYS], ['アクセサリー', ACC_KEYS], ['背景', ['bg']], ['家具', ['prop0', 'prop1', 'prop2']], ['光と影', ['light']], ['完成品', null], ['サンプル', null]];
+const GAL_CATS = [['ポーズ', ['pose']], ['顔', ['face']], ['体型', ['body']], ['胸', ['chest']], ['足裏', ['sole']], ['髪型', ['hair']], ['表情', ['expr']], ['服装', CL_KEYS], ['アクセサリー', ACC_KEYS], ['背景', ['bg']], ['家具', ['prop0', 'prop1', 'prop2']], ['光と影', ['light']], ['完成品', null], ['サンプル', null]];
 /* 旧ギャラリー分類名の読み替え（壁・床は無くなったのでポーズ扱い） */
 const GC_ALIAS = { '背景セット': '背景', '道具': '家具', '照明': '光と影', '体': '体型' };
 const gcName = n => GC_ALIAS[n] || n;
@@ -70,12 +65,7 @@ const LOOK_CATS = [
   { key: 'face', name: '顔', cats: ['顔'] },
   { key: 'body', name: '体型', cats: ['体', '体型'] },
   { key: 'chest', name: '胸', cats: ['胸'] },
-  { key: 'belly', name: 'お腹', cats: ['お腹'] },
-  { key: 'hip', name: 'お尻', cats: ['お尻'] },
-  { key: 'thigh', name: '太もも', cats: ['太もも'] },
   { key: 'sole', name: '足裏', cats: ['足裏'] },
-  { key: 'genital', name: '陰部', cats: ['陰部'] },
-  { key: 'anus', name: '肛門', cats: ['肛門'] },
   { key: 'hair', name: '髪型', cats: ['髪型'] },
   { key: 'expr', name: '表情', cats: ['表情'] },
   { key: 'cloth', name: '服装', cats: ['服装'] },
