@@ -1,4 +1,4 @@
-/* プロンプト作成 r328 */
+/* プロンプト作成 r329 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -30,9 +30,6 @@ const SLOTS = [
   { key: 'acc0', title: 'アクセサリー', kind: 'acc' },
   { key: 'acc1', title: 'アクセサリー', kind: 'acc' },
   { key: 'acc2', title: 'アクセサリー', kind: 'acc' },
-  { key: 'acc3', title: 'アクセサリー', kind: 'acc' },
-  { key: 'acc4', title: 'アクセサリー', kind: 'acc' },
-  { key: 'acc5', title: 'アクセサリー', kind: 'acc' },
   { key: 'bg', title: '背景', kind: 'part', groups: [['背景セット']] },
   { key: 'prop0', title: '家具', kind: 'part', groups: FURN_GROUPS },
   { key: 'prop1', title: '家具', kind: 'part', groups: FURN_GROUPS },
@@ -45,7 +42,7 @@ const SLOTS = [
 const JOIN_KEYS = SLOTS.map(s => s.key);
 const CAT_ALIAS = { '顔モデル': '顔', '体型モデル': '体', '背景': '背景セット' };
 const CL_KEYS = ['cl0', 'cl1', 'cl2', 'cl3', 'cl4', 'cl5'];
-const ACC_KEYS = ['acc0', 'acc1', 'acc2', 'acc3', 'acc4', 'acc5'];
+const ACC_KEYS = ['acc0', 'acc1', 'acc2'];
 const PROP_KEYS = ['prop0', 'prop1', 'prop2'];
 const normCat = c => CAT_ALIAS[c] || c;
 const catDisp = c => c === '背景セット' ? '背景' : c;
