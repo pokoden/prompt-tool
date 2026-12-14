@@ -511,6 +511,8 @@ function snapshot() {
   for (const [k, v] of Object.entries(st.sel)) if (v) sel[k] = { id: v.id, label: v.label, text: v.text, typ: v.typ, custom: v.custom || undefined, edited: v.edited || undefined };
   return { sel };
 }
+/* r331: 旧アクセサリー単体は snap の置き場所が「アクセサリー」。acc0 で読む時はそこも見る */
+function selRow(sel, k) { return (sel && (sel[k] || (k === 'acc0' ? sel['アクセサリー'] : null))) || null; }
 function restoreRow(slot, v, dropMissing) {
   if (!v) return null;
   let cur = null;
@@ -526,7 +528,7 @@ function restoreSnap(s) {
   if (!s || !s.sel) return;
   st.sel = {};
   for (const slot of SLOTS) {
-    const v = s.sel[slot.key];
+    const v = selRow(s.sel, slot.key);
     st.sel[slot.key] = !v && slot.key === 'lock' ? undefined : restoreRow(slot, v);
   }
   ensureLock();
@@ -546,7 +548,7 @@ function restoreMakeState() {
   if (!s || typeof s !== 'object' || !s.sel) return;
   st.sel = {};
   for (const slot of SLOTS) {
-    const v = s.sel[slot.key];
+    const v = selRow(s.sel, slot.key);
     if (!v && slot.key === 'lock') { st.sel[slot.key] = undefined; continue; }
     const row = restoreRow(slot, v, true);
     st.sel[slot.key] = (slot.key === 'lock' && !row) ? undefined : row;
@@ -1649,7 +1651,7 @@ function bulkApplyCore(items) {
       const sel = (g.snap && g.snap.sel) || {};
       for (const k of keys) {
         const slot = SLOTS.find(x => x.key === k);
-        const row = restoreRow(slot, sel[k]);
+        const row = restoreRow(slot, selRow(sel, k));
         if (!row) { if (!filled.has(k)) st.sel[k] = row; continue; }
         if (filled.has(k) && st.sel[k] && st.sel[k].text && row.text) {
           const prev = st.sel[k];
@@ -2105,7 +2107,7 @@ function syncGalleryTexts() {
     if (!sel) continue;
     let dirty = false;
     for (const slot of SLOTS) {
-      const v = sel[slot.key];
+      const v = selRow(sel, slot.key);
       if (!v || v.custom) continue;
       const m = maps[slot.key];
       const id = legacyId(slot.key, v);
@@ -2145,7 +2147,7 @@ function applyGal(id) {
     if (ed) st.open = ed.key;
   } else {
     const sel = (g.snap && g.snap.sel) || {};
-    for (const k of keys) st.sel[k] = restoreRow(SLOTS.find(s => s.key === k), sel[k] || (k === 'acc0' ? sel['アクセサリー'] : null));
+    for (const k of keys) st.sel[k] = restoreRow(SLOTS.find(s => s.key === k), selRow(sel, k));
     ensureLock();
     st.outputEdit = null;
     const ed = keys.find(k => st.sel[k] && st.sel[k].edited && resolvedText(k));
