@@ -1510,55 +1510,7 @@ function galImgFor(kind, id) {
   }
   return best;
 }
-window.editItem = (kind, id) => {
-  const it = itemOf(kind, id);
-  if (!it) return;
-  const gi = galImgFor(kind, id);
-  const ppl = it.people || '1人';
-  modal(`<div class="mt">編集</div>
-    ${gi ? `<div class="edImg"><img id="edImg" alt=""></div>` : ''}
-    ${comboHTML('edCat', '分類', it.catName)}
-    ${comboHTML('edSub', '小分類', it.sub)}
-    <div class="ppl addRow" id="edPplRow"${kind === 'pose' ? '' : ' hidden'}><span class="pl">人数</span><select id="edPpl">${ADD_PPL.map(x => `<option${x === ppl ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
-    <input type="text" id="edLab" value="${esc(it.label)}" placeholder="タイトル">
-    <textarea id="edTx" placeholder="本文">${esc(it.text || '')}</textarea>
-    <textarea id="edZm" class="short" placeholder="ズーム"${kind === 'pose' ? '' : ' hidden'}>${esc(it.zoom || '')}</textarea>
-    <div class="row two"><button class="sub" onclick="closeModal()">キャンセル</button><button class="b" id="edSave">保存</button></div>`);
-  pickLists.edCat = () => LOOK_CATS.map(lookCatName);
-  pickLists.edSub = () => subsForLook(lookCatOf(it.catName));
-  if (gi) {
-    const im = $('edImg'), th = imgCache.get(gi.thumb) || imgCache.get(gi.img);
-    if (th) { im.src = th; im.parentNode.classList.add('ld'); }
-    else fetchImg(gi.thumb || gi.img).then(u => { if (u && im.isConnected) { im.src = u; im.parentNode.classList.add('ld'); } });
-  }
-  $('edSave').onclick = () => {
-    const label = $('edLab').value.trim();
-    const text = $('edTx').value;
-    const sub = (($('edSub') && $('edSub').value) || '').trim();
-    const dest = applyCatInput('edCat');
-    if (!label) { $('edLab').focus(); return; }
-    if (!dest) { if ($('edCat')) $('edCat').focus(); return; }
-    const toPose = !!dest.pose;
-    const zoom = ($('edZm') && $('edZm').value) || '';
-    const people = ($('edPpl') && $('edPpl').value) || '1人';
-    if (toPose) saveAsPose(id, kind, sub, label, text, zoom, people);
-    else saveAsPart(id, kind, dest, sub, label, text);
-    const rec = toPose ? poseById(id) : partById(id);
-    for (const sl of SLOTS) {
-      const v = st.sel[sl.key];
-      if (!v || v.id !== id) continue;
-      if (!rec || !slotHolds(sl, toPose ? 'pose' : 'part', rec)) st.sel[sl.key] = null;
-      else if (toPose) Object.assign(v, { label, text, zoom, people: rec.people });
-      else Object.assign(v, { label, text, typ: rec.typ, cat: rec.cat, sub: rec.sub });
-    }
-    closeModal();
-    look.cat = dest.key;
-    LS.set('pr_lookcat', look.cat);
-    syncGalleryTexts();
-    saveUser(false).then(ok => { if (ok) status('保存したよ', true); });
-    render();
-  };
-};
+window.editItem = (kind, id) => { startAddEdit(kind, id, null, 'look'); };
 window.delItem = async (kind, id) => {
   const it = itemOf(kind, id);
   if (!it) return;
@@ -2021,34 +1973,99 @@ function snapAssemble(snap) {
 }
 /* r321: ギャラリーの編集は、単体の見本なら追加タブの手入力フォームに飛んで直す。
    完成品など単体でない物は従来どおり作成タブで組み直す（editGal） */
-let addEdit = null; /* {kind:'pose'|'part', id, gid} */
-function editGalToAdd(id) {
-  const g = galById(id);
-  if (!g) return;
-  const t = galPromptTarget(g);
-  const p = t ? (t.kind === 'pose' ? poseById(t.id) : partById(t.id)) : null;
-  if (!t || !p) { editGal(id); return; }
-  if (t.kind === 'pose') {
+let addEdit = null; /* {kind:'pose'|'part'|'gallery', id, gid, from, blob, thumb, url} r332 */
+function startAddEdit(kind, id, gid, from) {
+  const p = kind === 'pose' ? poseById(id) : partById(id);
+  if (!p) return;
+  if (kind === 'pose') {
     LS.set('pr_addcat', 'pose');
     LS.set('pr_addsub_pose', p.cat || '');
     LS.set('pr_addppl', p.people || '1人');
   } else {
     const c = lookCatOfPart(p);
-    if (!c) { editGal(id); return; }
+    if (!c) { status('この分類は編集フォームに無いよ', false); return; }
     LS.set('pr_addcat', c.key);
     LS.set('pr_addsub_' + c.key, p.sub || '');
   }
-  addEdit = { kind: t.kind, id: t.id, gid: id };
+  const gi = gid ? galById(gid) : galImgFor(kind, id);
+  addEdit = { kind, id, gid: gi ? gi.id : null, from: from || 'look', blob: null, thumb: null, url: '' };
   if (typeof gEdit !== 'undefined' && gEdit) { gEdit = null; resetAttach(); }
   tab = 'add'; LS.set('pr_tab', tab);
   render(); window.scrollTo(0, 0);
-  if ($('na_lab')) $('na_lab').value = t.kind === 'pose' ? (p.title || '') : (p.label || '');
-  if ($('na_tx')) $('na_tx').value = t.kind === 'pose' ? (p.body || '') : (p.text || '');
-  if (t.kind === 'pose' && $('na_zm')) $('na_zm').value = p.zoom || '';
-  status('ギャラリーの見本を編集中だよ', true);
+  if ($('na_lab')) $('na_lab').value = kind === 'pose' ? (p.title || '') : (p.label || '');
+  if ($('na_tx')) $('na_tx').value = kind === 'pose' ? (p.body || '') : (p.text || '');
+  if (kind === 'pose' && $('na_zm')) $('na_zm').value = p.zoom || '';
+  status('編集中だよ', true);
+}
+function editGalToAdd(id) {
+  const g = galById(id);
+  if (!g) return;
+  const t = galPromptTarget(g);
+  const p = t ? (t.kind === 'pose' ? poseById(t.id) : partById(t.id)) : null;
+  if (t && p) { startAddEdit(t.kind, t.id, id, 'gal'); return; }
+  /* 完成品・サンプル等、単体の部品が無い物も同じ追加フォームで名前・本文・画像を直す */
+  addEdit = { kind: 'gallery', id: null, gid: id, from: 'gal', blob: null, thumb: null, url: '' };
+  if (typeof gEdit !== 'undefined' && gEdit) { gEdit = null; resetAttach(); }
+  tab = 'add'; LS.set('pr_tab', tab);
+  render(); window.scrollTo(0, 0);
+  if ($('na_lab')) $('na_lab').value = g.name || '';
+  if ($('na_tx')) $('na_tx').value = g.text || '';
+  status('ギャラリーを編集中だよ', true);
 }
 window.editGalToAdd = editGalToAdd;
-window.cancelAddEdit = () => { addEdit = null; tab = 'gal'; LS.set('pr_tab', tab); render(); };
+window.cancelAddEdit = () => {
+  const back = addEdit && addEdit.from === 'look' ? 'look' : 'gal';
+  if (addEdit && addEdit.url) URL.revokeObjectURL(addEdit.url);
+  addEdit = null; tab = back; LS.set('pr_tab', tab); render();
+};
+window.onAddEditImg = async el => {
+  const f = el.files && el.files[0];
+  if (!f || !addEdit) return;
+  try {
+    const { im, u } = await loadImg(f);
+    const big = await toJpeg(im, 1200, 0.85);
+    const th = await toJpeg(im, 480, 0.8);
+    URL.revokeObjectURL(u);
+    if (addEdit.url) URL.revokeObjectURL(addEdit.url);
+    addEdit.blob = big; addEdit.thumb = th; addEdit.url = URL.createObjectURL(th);
+    const keep = { lab: $('na_lab') ? $('na_lab').value : '', tx: $('na_tx') ? $('na_tx').value : '', zm: $('na_zm') ? $('na_zm').value : '' };
+    render();
+    if ($('na_lab')) $('na_lab').value = keep.lab;
+    if ($('na_tx')) $('na_tx').value = keep.tx;
+    if ($('na_zm')) $('na_zm').value = keep.zm;
+  } catch (e) { status('画像を読めなかった', false); }
+};
+/* r332: 編集フォームで選んだ画像を、対応ギャラリーへ差し替え（無ければ新規作成） */
+async function saveAddEditImage(kind, id, label, text, dest) {
+  if (!addEdit || !addEdit.blob) return true;
+  if (!tok()) { status('トークンを入れてね', false); return false; }
+  let g = addEdit.gid ? galById(addEdit.gid) : (kind === 'gallery' ? null : galImgFor(kind, id));
+  const v = Date.now().toString(36);
+  if (!g) {
+    const fileId = 'g_' + v + Math.random().toString(36).slice(2, 6);
+    const img = GAL_DIR + fileId + '.jpg', thumb = GAL_DIR + fileId + '_t.jpg';
+    await putFile(img, new Uint8Array(await addEdit.blob.arrayBuffer()), 'gallery add');
+    await putFile(thumb, new Uint8Array(await addEdit.thumb.arrayBuffer()), 'gallery add');
+    imgCache.set(thumb, URL.createObjectURL(addEdit.thumb));
+    imgCache.set(img, URL.createObjectURL(addEdit.blob));
+    const gc = kind === 'pose' ? 'ポーズ' : (NI_GC[dest.key] || gcName(dest.name));
+    const keys = kind === 'pose' ? ['pose'] : (galRowKeys(gc) || [dest.key]);
+    const sel = {}; sel[keys[0]] = { id, label, text };
+    g = { id: fileId, at: now(), name: label, gc, text, snap: { sel }, img, thumb, n: 1, last: '' };
+    U.gallery = U.gallery || []; U.gallery.unshift(g);
+    return true;
+  }
+  const old = { img: g.img, thumb: g.thumb };
+  const img = GAL_DIR + g.id + '_' + v + '.jpg', thumb = GAL_DIR + g.id + '_' + v + '_t.jpg';
+  await putFile(img, new Uint8Array(await addEdit.blob.arrayBuffer()), 'gallery edit');
+  await putFile(thumb, new Uint8Array(await addEdit.thumb.arrayBuffer()), 'gallery edit');
+  imgCache.set(thumb, URL.createObjectURL(addEdit.thumb));
+  imgCache.set(img, URL.createObjectURL(addEdit.blob));
+  g.img = img; g.thumb = thumb; g.ed = now();
+  if (old.img && old.img !== img && !galImgInUse(old.img, g.id)) delFile(old.img).catch(() => {});
+  if (old.thumb && old.thumb !== thumb && !galImgInUse(old.thumb, g.id)) delFile(old.thumb).catch(() => {});
+  return true;
+}
 function editGal(id) {
   const g = galById(id);
   if (!g) return;
@@ -2185,14 +2202,26 @@ function renderAdd() {
   const ppl = LS.get('pr_addppl', '1人');
   pickLists.na_cat = () => LOOK_CATS.map(lookCatName);
   pickLists.na_sub = () => subsForLook(c);
+  const galOnly = addEdit && addEdit.kind === 'gallery';
+  let imgHtml = '';
+  if (addEdit) {
+    const g = addEdit.gid ? galById(addEdit.gid) : null;
+    const cur = addEdit.url || (g ? (imgCache.get(g.thumb) || imgCache.get(g.img) || '') : '');
+    imgHtml = `<label class="pick${cur || g ? ' has' : ''}">
+      ${addEdit.url ? `<img src="${addEdit.url}" alt="">` : g ? `<img data-src="${esc(g.thumb || g.img)}" alt="">` : `<span class="pi">${ICON.cam}</span><span>画像を添付</span>`}
+      <input type="file" accept="image/*" onchange="onAddEditImg(this)">
+    </label>
+    <div class="impSub">${g ? '画像をタップで差し替え' : '画像をタップで添付'}</div>`;
+  }
   return `<div class="card addf">
-    <div class="bt">${ICON.add}<span>${addEdit ? 'ギャラリーの見本を編集' : '手入力で追加'}</span></div>
-    <div class="ppl addRow"><span class="pl">分類</span>${comboHTML('na_cat', '分類', lookCatName(c))}</div>
+    <div class="bt">${ICON.add}<span>${addEdit ? '編集' : '手入力で追加'}</span></div>
+    ${imgHtml}
+    ${galOnly ? '' : `<div class="ppl addRow"><span class="pl">分類</span>${comboHTML('na_cat', '分類', lookCatName(c))}</div>
     ${c.pose ? `<div class="ppl addRow"><span class="pl">人数</span><select id="na_ppl" onchange="setAddPpl(this.value)">${ADD_PPL.map(x => `<option${x === ppl ? ' selected' : ''}>${x}</option>`).join('')}</select></div>` : ''}
-    ${comboHTML('na_sub', c.pose ? 'ポーズの分類' : '小分類', sub0)}
+    ${comboHTML('na_sub', c.pose ? 'ポーズの分類' : '小分類', sub0)}`}
     <input id="na_lab" type="text" placeholder="タイトル" autocomplete="off">
     <textarea id="na_tx" placeholder="本文"></textarea>
-    ${c.pose ? `<textarea id="na_zm" class="short" placeholder="ズーム"></textarea>` : ''}
+    ${!galOnly && c.pose ? `<textarea id="na_zm" class="short" placeholder="ズーム"></textarea>` : ''}
     <button class="b wide" onclick="addPart()">${ICON.add}${addEdit ? '直して保存' : '追加する'}</button>
     ${addEdit ? `<button class="b wide sub" onclick="cancelAddEdit()">やめる</button>` : ''}
   </div>`;
@@ -2200,7 +2229,7 @@ function renderAdd() {
 window.setAddCat = v => { const c = LOOK_CATS.find(x => x.key === v); if (c) switchAddCat(c); };
 window.setAddPpl = v => LS.set('pr_addppl', v);
 window.addPart = async () => {
-  const dest = applyCatInput('na_cat');
+  const dest = (addEdit && addEdit.kind === 'gallery') ? addCatOf() : applyCatInput('na_cat');
   if (!dest) { if ($('na_cat')) $('na_cat').focus(); return; }
   const c = dest;
   const label = ($('na_lab').value || '').trim();
@@ -2208,36 +2237,41 @@ window.addPart = async () => {
   const sub = (($('na_sub') && $('na_sub').value) || '').trim();
   if (!label) { status('タイトルを入れてね', false); $('na_lab').focus(); return; }
   if (addEdit) {
-    /* r321: ギャラリーから来た編集。新規追加せず、今のプロンプトを上書きする */
-    const pid = addEdit.id, gid = addEdit.gid;
-    if (addEdit.kind === 'pose' && c.pose) {
-      const people = ($('na_ppl') && $('na_ppl').value) || '1人';
-      const patch = { title: label, body: text, zoom: ($('na_zm') && $('na_zm').value) || '', people };
-      if (sub) {
-        patch.cat = poseCat(sub);
-        const g0 = allPoses().find(p => p.cat === patch.cat && p.catGroup);
-        if (g0) patch.catGroup = g0.catGroup;
+    const back = addEdit.from === 'look' ? 'look' : 'gal';
+    try {
+      if (addEdit.kind === 'gallery') {
+        const g = galById(addEdit.gid);
+        if (!g) { status('元の画像が無いよ', false); return; }
+        if (!(await saveAddEditImage('gallery', null, label, text, c))) return;
+        g.name = label; g.text = text; g.ed = now();
+      } else {
+        const pid = addEdit.id, fromKind = addEdit.kind;
+        const people = ($('na_ppl') && $('na_ppl').value) || '1人';
+        const zoom = ($('na_zm') && $('na_zm').value) || '';
+        if (c.pose) saveAsPose(pid, fromKind, sub, label, text, zoom, people);
+        else saveAsPart(pid, fromKind, c, sub, label, text);
+        const newKind = c.pose ? 'pose' : 'part';
+        const rec = c.pose ? poseById(pid) : partById(pid);
+        for (const sl of SLOTS) {
+          const v = st.sel[sl.key];
+          if (!v || v.id !== pid) continue;
+          if (!rec || !slotHolds(sl, newKind, rec)) st.sel[sl.key] = null;
+          else if (c.pose) Object.assign(v, { label, text, zoom, people: rec.people });
+          else Object.assign(v, { label, text, typ: rec.typ, cat: rec.cat, sub: rec.sub });
+        }
+        syncGalForPrompt(newKind, pid);
+        if (!(await saveAddEditImage(newKind, pid, label, text, c))) return;
+        syncGalForPrompt(newKind, pid);
+        if (c.pose) LS.set('pr_addppl', people);
+        LS.set('pr_addcat', c.key);
+        LS.set('pr_addsub_' + c.key, sub);
+        look.cat = c.key; LS.set('pr_lookcat', look.cat);
       }
-      U.posesExtra = U.posesExtra || [];
-      if (U.posesExtra.some(x => x.id === pid)) Object.assign(U.posesExtra.find(x => x.id === pid), patch);
-      else { U.poseEdit = U.poseEdit || {}; U.poseEdit[pid] = Object.assign({}, U.poseEdit[pid] || {}, patch); }
-      syncGalForPrompt('pose', pid);
-      LS.set('pr_addppl', people);
-    } else if (addEdit.kind === 'part' && !c.pose) {
-      const cat = partCatFor(c, sub);
-      const patch = { cat, sub: sub || cat, label, text };
-      U.partsExtra = U.partsExtra || [];
-      if (U.partsExtra.some(x => x.id === pid)) Object.assign(U.partsExtra.find(x => x.id === pid), patch);
-      else { U.partsEdit = U.partsEdit || {}; U.partsEdit[pid] = Object.assign({}, U.partsEdit[pid] || {}, patch); }
-      syncGalForPrompt('part', pid);
-    } else {
-      status('分類が元の物と違うから直せないよ。やめるで戻ってね', false);
-      return;
-    }
+    } catch (e) { status(String(e.message || e), false); return; }
+    if (addEdit.url) URL.revokeObjectURL(addEdit.url);
     addEdit = null;
-    LS.set('pr_addcat', c.key);
-    LS.set('pr_addsub_' + c.key, sub);
-    tab = 'gal'; LS.set('pr_tab', tab);
+    syncGalleryTexts();
+    tab = back; LS.set('pr_tab', tab);
     render();
     status('直したよ', true);
     saveUser(false).then(ok => { if (ok) status('直して保存したよ', true); });
