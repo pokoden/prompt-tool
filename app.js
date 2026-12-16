@@ -1,4 +1,4 @@
-/* プロンプト作成 r329 */
+/* プロンプト作成 r333 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -2089,13 +2089,18 @@ function galRowKeys(gc) {
   if (gc === '背景') return base.concat(PROP_KEYS);
   return base;
 }
-/* 背景の古い画像（家具が入ってない）を反映するときは、今の家具の行はそのまま */
+/* 背景の古い画像（家具が入ってない）を反映するときは、今の家具の行はそのまま。
+   服装だけの画像（アクセサリーが入ってない）を反映するときも、今のアクセサリーはそのまま */
 function applyKeysFor(g) {
   const gc = gcOf(g);
   const keys = galRowKeys(gc);
   if (gc === '背景' && keys) {
     const sel = (g.snap && g.snap.sel) || {};
     if (!PROP_KEYS.some(k => sel[k])) return keys.filter(k => k === 'bg');
+  }
+  if (gc === '服装' && keys) {
+    const sel = (g.snap && g.snap.sel) || {};
+    if (!ACC_KEYS.some(k => selRow(sel, k))) return keys.filter(k => CL_KEYS.includes(k));
   }
   return keys;
 }
