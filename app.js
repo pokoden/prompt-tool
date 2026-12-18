@@ -1,4 +1,4 @@
-/* プロンプト作成 r341 */
+/* プロンプト作成 r342 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,7 +1173,7 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r341: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
+/* ---------- r342: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
@@ -1264,7 +1264,7 @@ function renderReadAid() {
     ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
     ${readAid.gridUrl && readAid.splitUrl ? `<button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}2枚まとめて保存</button>
     <div class="readAidReq">
-      <select id="readAidAssignee"><option value="azusa">梓へ</option><option value="yui">結へ</option><option value="both">2人へ</option></select>
+      <select id="readAidAssignee"><option value="both" selected>2人へ</option><option value="azusa">梓へ</option><option value="yui">結へ</option></select>
       <input id="readAidComment" placeholder="一言（例：右向き）">
       <button class="b wide" onclick="sendReadAidRequest()"${readAid.sending ? ' disabled' : ''}>${readAid.sending ? '送ってる…' : '掲示板へ依頼'}</button>
     </div>` : ''}
@@ -1360,7 +1360,7 @@ window.sendReadAidRequest = async () => {
   if (!readAid.gridBlob || !readAid.splitBlob || readAid.sending) return;
   if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
   const comment = (($('readAidComment') || {}).value || '').trim();
-  const assignee = (($('readAidAssignee') || {}).value || 'azusa');
+  const assignee = (($('readAidAssignee') || {}).value || 'both');
   readAid.sending = true; render();
   try {
     const d = new Date(), pad = n => ('0' + n).slice(-2);
@@ -1377,7 +1377,7 @@ window.sendReadAidRequest = async () => {
       id, created_at: d.toISOString(), requester: 'kosuke',
       assignee,
       type: 'プロンプト作成', title: comment || '見本画像からプロンプト作成',
-      body: comment, images, urgent: false, status: 'pending',
+      body: comment, images, urgent: true, status: 'pending',
       result_commit: '', error: '', updated_at: d.toISOString()
     };
     await putFile(`ai-board/requests/${id}.json`, JSON.stringify(req, null, 2) + '\n', '依頼を追加');
