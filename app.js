@@ -1,4 +1,4 @@
-/* プロンプト作成 r338 */
+/* プロンプト作成 r339 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,10 +1173,10 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r338: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
+/* ---------- r339: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
-let readAid = { open: false, busy: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
+let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
 function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
 function drawReadLabel(x, text, px, py, size, anchor) {
   x.save();
@@ -1262,7 +1262,12 @@ function renderReadAid() {
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
     ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
-    ${readAid.gridUrl && readAid.splitUrl ? `<button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}2枚まとめて保存</button>` : ''}
+    ${readAid.gridUrl && readAid.splitUrl ? `<button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}2枚まとめて保存</button>
+    <div class="readAidReq">
+      <select id="readAidAssignee"><option value="azusa">梓へ</option><option value="yui">結へ</option><option value="both">2人へ</option></select>
+      <input id="readAidComment" placeholder="一言（例：右向き）">
+      <button class="b wide" onclick="sendReadAidRequest()"${readAid.sending ? ' disabled' : ''}>${readAid.sending ? '送ってる…' : '掲示板へ依頼'}</button>
+    </div>` : ''}
     ${readAid.gridUrl ? `<div class="readAidNote">画像の長押しでも1枚ずつ保存できるよ</div>` : ''}
   </div>`;
   return `<div class="card readAid">
@@ -1333,6 +1338,54 @@ window.saveReadAidBoth = async () => {
   }
   downloadReadAid('grid');
   setTimeout(() => downloadReadAid('split'), 350);
+};
+
+async function shrinkReqBlob(blob, maxDim, maxBytes) {
+  const im = await createImageBitmap(blob);
+  const scale = Math.min(1, maxDim / Math.max(im.width, im.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(im.width * scale));
+  c.height = Math.max(1, Math.round(im.height * scale));
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  if (im.close) im.close();
+  let q = 0.8;
+  for (;;) {
+    const b = await new Promise(res => c.toBlob(res, 'image/jpeg', q));
+    if (!b) throw new Error('画像を圧縮できなかった');
+    if (b.size <= maxBytes || q <= 0.45) return b;
+    q -= 0.12;
+  }
+}
+window.sendReadAidRequest = async () => {
+  if (!readAid.gridBlob || !readAid.splitBlob || readAid.sending) return;
+  if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
+  readAid.sending = true; render();
+  try {
+    const d = new Date(), pad = n => ('0' + n).slice(-2);
+    const id = 'req' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + Math.random().toString(36).slice(2, 7);
+    const grid = await shrinkReqBlob(readAid.gridBlob, 1024, 500 * 1024);
+    const split = await shrinkReqBlob(readAid.splitBlob, 1600, 800 * 1024);
+    const images = [
+      { path: `ai-board/requests/images/${id}-1.jpg`, kind: 'grid' },
+      { path: `ai-board/requests/images/${id}-2.jpg`, kind: 'split3' }
+    ];
+    await putFile(images[0].path, new Uint8Array(await grid.arrayBuffer()), '依頼画像を追加');
+    await putFile(images[1].path, new Uint8Array(await split.arrayBuffer()), '依頼画像を追加');
+    const comment = (($('readAidComment') || {}).value || '').trim();
+    const req = {
+      id, created_at: d.toISOString(), requester: 'kosuke',
+      assignee: (($('readAidAssignee') || {}).value || 'azusa'),
+      type: 'プロンプト作成', title: comment || '見本画像からプロンプト作成',
+      body: comment, images, urgent: false, status: 'pending',
+      result_commit: '', error: '', updated_at: d.toISOString()
+    };
+    await putFile(`ai-board/requests/${id}.json`, JSON.stringify(req, null, 2) + '\n', '依頼を追加');
+    status('掲示板へ依頼したよ（' + id + '）', true);
+  } catch (e) {
+    status(String(e.message || e), false);
+  } finally {
+    readAid.sending = false; render();
+  }
 };
 
 /* ---------- 確認 ---------- */
