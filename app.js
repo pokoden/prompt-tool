@@ -1,4 +1,4 @@
-/* プロンプト作成 r333 */
+/* プロンプト作成 r334 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -692,7 +692,7 @@ function renderMake() {
   if (!D) return tokenCard();
   ensureLock();
   const z = zoomText();
-  const any = SLOTS.some(s => s.key !== 'lock' && st.sel[s.key]);
+  const any = SLOTS.some(s => s.key !== 'lock' && s.key !== 'size' && st.sel[s.key]);
   return `<div class="bar"><div class="bt">${ICON.make}<span>組合</span></div><button class="mini" id="clrAll" ${any ? '' : 'disabled'} onclick="clearAll()">全部解除</button></div>
   <div class="ppl"><span class="pl">人数</span><select id="pplSel" onchange="setPeople(this.value)">${PEOPLE.map(([v, n]) => `<option value="${v}"${peopleSel === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
   <div id="form">${SLOTS.map(slot => {
@@ -818,7 +818,7 @@ window.clearRow = key => {
 };
 window.clearAll = async () => {
   if (!(await ask('全部解除する？'))) return;
-  for (const s of SLOTS) if (s.key !== 'lock') st.sel[s.key] = null;
+  for (const s of SLOTS) if (s.key !== 'lock' && s.key !== 'size') st.sel[s.key] = null;
   st.outputEdit = null; st.open = ''; st.list = ''; hideSug();
   if (gEdit) { gEdit = null; resetAttach(); }
   render();
@@ -1653,12 +1653,49 @@ function pumpImg() {
       .finally(() => { imgBusy--; pumpImg(); });
   }
 }
+/* r334: アプリ切替で画像が捨てられて「?」になる対策。
+   読み込み失敗時はキャッシュを捨てて再試行し、画面に戻った時に壊れた画像だけ読み直す。 */
+function retryImg(im, p) {
+  const n = Number(im.dataset.retry || 0);
+  if (n >= 3 || !im.isConnected) return;
+  im.dataset.retry = String(n + 1);
+  im.dataset.loading = '';
+  setTimeout(() => { if (im.isConnected && im.dataset.src === p) hydrateImgs(); }, 700 * (n + 1));
+}
 function hydrateImgs() {
   document.querySelectorAll('img[data-src]').forEach(im => {
     const p = im.dataset.src;
-    if (imgCache.has(p)) { im.src = imgCache.get(p); im.closest('.ph') && im.closest('.ph').classList.add('ld'); return; }
-    fetchImg(p).then(u => { if (u) { im.src = u; im.closest('.ph') && im.closest('.ph').classList.add('ld'); } });
+    if (!p || im.dataset.loading === p) return;
+    im.onerror = () => {
+      if (im.dataset.src !== p) return;
+      imgCache.delete(p);
+      im.removeAttribute('src');
+      retryImg(im, p);
+    };
+    if (imgCache.has(p)) {
+      const u = imgCache.get(p);
+      if (im.src !== u) { im.src = u; im.closest('.ph') && im.closest('.ph').classList.add('ld'); }
+      return;
+    }
+    im.dataset.loading = p;
+    fetchImg(p).then(u => {
+      im.dataset.loading = '';
+      if (!im.isConnected || im.dataset.src !== p) return;
+      if (u) { im.src = u; im.closest('.ph') && im.closest('.ph').classList.add('ld'); }
+      else retryImg(im, p);
+    });
   });
+}
+function reviveImgs() {
+  document.querySelectorAll('img[data-src]').forEach(im => {
+    if (!im.getAttribute('src') || (im.complete && im.naturalWidth === 0)) {
+      imgCache.delete(im.dataset.src);
+      im.dataset.retry = '0';
+      im.dataset.loading = '';
+      im.removeAttribute('src');
+    }
+  });
+  hydrateImgs();
 }
 function galById(id) { return (U.gallery || []).find(g => g.id === id); }
 /* r317: ギャラリー画像が「単体のプロンプト」の見本かどうかを判定し、そのプロンプトを返す。
@@ -3060,7 +3097,8 @@ async function boot() {
 }
 window.boot = boot;
 window.saveUser = saveUser;
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onLeavePage(); });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onLeavePage(); else reviveImgs(); });
+addEventListener('pageshow', reviveImgs);
 addEventListener('pagehide', onLeavePage);
 addEventListener('DOMContentLoaded', () => { bindOnce(); boot(); });
 })();
