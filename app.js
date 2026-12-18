@@ -1,4 +1,4 @@
-/* プロンプト作成 r334 */
+/* プロンプト作成 r335 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1172,6 +1172,136 @@ window.saveGallery = async () => {
   if (err) status(total > 1 ? `${doneImgs + 1}枚目で失敗：${err}（${done}件は保存済み、残り${list.length - doneImgs}枚はもう一回押すと続きから）` : err, false);
 };
 
+
+/* ---------- r335: 画像読み取り補助（確認タブ） ----------
+   見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
+   slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
+let readAid = { open: false, busy: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
+function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
+function drawReadLabel(x, text, px, py, size, anchor) {
+  x.save();
+  x.font = `800 ${size}px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif`;
+  const padX = Math.max(8, Math.round(size / 3)), padY = Math.max(5, Math.round(size / 5));
+  const tw = x.measureText(text).width, th = size;
+  let bx = px, by = py;
+  if (anchor === 'ra') bx -= tw + padX * 2;
+  else if (anchor === 'ma') bx -= (tw + padX * 2) / 2;
+  else if (anchor === 'md') { bx -= (tw + padX * 2) / 2; by -= th + padY * 2; }
+  x.fillStyle = 'rgba(0,0,0,.65)';
+  if (x.roundRect) { x.beginPath(); x.roundRect(bx, by, tw + padX * 2, th + padY * 2, Math.max(6, size / 3)); x.fill(); }
+  else x.fillRect(bx, by, tw + padX * 2, th + padY * 2);
+  x.fillStyle = '#fff'; x.textBaseline = 'top';
+  x.fillText(text, bx + padX, by + padY);
+  x.restore();
+}
+async function makeReadGrid(im) {
+  const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
+  const k = Math.min(1, 2048 / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+  x.drawImage(im, 0, 0, w, h);
+  const line = Math.max(2, Math.round(Math.min(w, h) / 500));
+  for (const i of [1, 2]) {
+    const px = Math.round(w * i / 3), py = Math.round(h * i / 3);
+    x.strokeStyle = 'rgba(0,0,0,.41)'; x.lineWidth = line + 2;
+    x.beginPath(); x.moveTo(px, 0); x.lineTo(px, h); x.moveTo(0, py); x.lineTo(w, py); x.stroke();
+    x.strokeStyle = 'rgba(255,255,255,.59)'; x.lineWidth = line;
+    x.beginPath(); x.moveTo(px, 0); x.lineTo(px, h); x.moveTo(0, py); x.lineTo(w, py); x.stroke();
+  }
+  const size = Math.max(24, Math.min(56, Math.round(Math.min(w, h) / 18)));
+  const m = Math.max(10, Math.round(size / 2));
+  drawReadLabel(x, '画面左', m, m, size, 'la');
+  drawReadLabel(x, '画面右', w - m, m, size, 'ra');
+  drawReadLabel(x, '上端', w / 2, m, size, 'ma');
+  drawReadLabel(x, '下端', w / 2, h - m, size, 'md');
+  return canvasBlob(c);
+}
+async function makeReadSplit(im) {
+  const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
+  let targetW = Math.min(1440, Math.max(1080, Math.round(w0 * 1.5)));
+  targetW = Math.min(targetW, Math.max(640, Math.round(4096 * w0 / Math.max(1, h0))));
+  const gap = Math.max(6, Math.round(targetW / 160));
+  const parts = [0, 1, 2].map(i => {
+    const y0 = Math.round(h0 * i / 3), y1 = Math.round(h0 * (i + 1) / 3);
+    return { y0, sh: Math.max(1, y1 - y0), ph: Math.max(1, Math.round(Math.max(1, y1 - y0) * targetW / Math.max(1, w0))) };
+  });
+  const c = document.createElement('canvas');
+  c.width = targetW; c.height = parts.reduce((a, p) => a + p.ph, 0) + gap * 2;
+  const x = c.getContext('2d');
+  x.fillStyle = '#141414'; x.fillRect(0, 0, c.width, c.height);
+  let y = 0;
+  const names = ['上', '中', '下'];
+  parts.forEach((p, i) => {
+    x.drawImage(im, 0, p.y0, w0, p.sh, 0, y, targetW, p.ph);
+    const size = Math.max(28, Math.min(64, Math.round(targetW / 18)));
+    const m = Math.max(10, Math.round(size / 2));
+    drawReadLabel(x, names[i], m, y + m, size, 'la');
+    if (i === 0) drawReadLabel(x, '上端', targetW / 2, y + m, size, 'ma');
+    if (i === 2) drawReadLabel(x, '下端', targetW / 2, y + p.ph - m, size, 'md');
+    y += p.ph + gap;
+  });
+  return canvasBlob(c);
+}
+function renderReadAid() {
+  const body = !readAid.open ? '' : `<div class="readAidBody">
+    <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
+    ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"><button class="b wide" onclick="saveReadAid('grid')">${ICON.dl}グリッド画像を保存</button></div>` : ''}
+    ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"><button class="b wide" onclick="saveReadAid('split')">${ICON.dl}3分割画像を保存</button></div>` : ''}
+    ${readAid.gridUrl ? `<div class="readAidNote">保存ボタン、または画像の長押しでも保存できるよ</div>` : ''}
+  </div>`;
+  return `<div class="card readAid">
+    <button class="readAidHead" onclick="toggleReadAid()">${ICON.eye}<span>画像読み取り補助</span><span class="chev2">${readAid.open ? '▲' : '▼'}</span></button>
+    ${body}
+  </div>`;
+}
+window.toggleReadAid = () => { readAid.open = !readAid.open; render(); };
+window.onReadAidFile = async el => {
+  const f = el.files && el.files[0];
+  if (!f || readAid.busy) return;
+  readAid.busy = true; render();
+  let im = null, u = '';
+  try {
+    if (window.createImageBitmap) {
+      try { im = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
+      catch (e) { im = null; }
+    }
+    if (!im) { const got = await loadImg(f); im = got.im; u = got.u; }
+    const gridBlob = await makeReadGrid(im);
+    const splitBlob = await makeReadSplit(im);
+    if (!gridBlob || !splitBlob) throw new Error('画像を作れなかった');
+    if (readAid.gridUrl) URL.revokeObjectURL(readAid.gridUrl);
+    if (readAid.splitUrl) URL.revokeObjectURL(readAid.splitUrl);
+    readAid.name = String(f.name || 'image').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'image';
+    readAid.gridBlob = gridBlob; readAid.splitBlob = splitBlob;
+    readAid.gridUrl = URL.createObjectURL(gridBlob);
+    readAid.splitUrl = URL.createObjectURL(splitBlob);
+    status('読み取り補助画像を作ったよ', true);
+  } catch (e) {
+    status(String(e.message || e), false);
+  } finally {
+    if (u) URL.revokeObjectURL(u);
+    if (im && im.close) im.close();
+    readAid.busy = false;
+    render();
+  }
+};
+window.saveReadAid = async kind => {
+  const blob = kind === 'grid' ? readAid.gridBlob : readAid.splitBlob;
+  if (!blob) return;
+  const name = `${readAid.name || 'image'}_${kind === 'grid' ? 'grid' : 'split3'}.jpg`;
+  const file = new File([blob], name, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  const u = URL.createObjectURL(blob);
+  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+};
+
 /* ---------- 確認 ---------- */
 function lookItems(cat) {
   if (cat.pose) return allPoses().map(p => ({ kind: 'pose', id: p.id, label: p.title, text: p.body, zoom: p.zoom, sub: p.cat || '', at: p.at, _ix: p._ix }));
@@ -1205,7 +1335,7 @@ window.applyLookItem = (kind, id) => {
   status('反映したよ', true);
 };
 function renderLook() {
-  if (!D) return tokenCard();
+  if (!D) return renderReadAid() + tokenCard();
   const cat = LOOK_CATS.find(c => c.key === look.cat);
   const chips = `<div class="chips">${LOOK_CATS.map(c => `<button class="chip${look.cat === c.key ? ' on' : ''}" onclick="setLookCat('${c.key}')">${esc(c.name)}</button>`).join('')}</div>`;
   const q = look.q.trim();
@@ -1235,7 +1365,7 @@ function renderLook() {
       list = `<div class="card list">${html}</div>`;
     }
   }
-  return `<div class="card">
+  return `${renderReadAid()}<div class="card">
     ${chips}
     <div class="srch"><input type="search" id="lookq" value="${esc(look.q)}" placeholder="タイトル" autocomplete="off" oninput="onLook(this.value)">
     ${(look.cat || look.q) ? `<button class="mini" onclick="clearLook()">解除</button>` : ''}</div>
