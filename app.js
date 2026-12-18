@@ -1,4 +1,4 @@
-/* プロンプト作成 r339 */
+/* プロンプト作成 r340 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,7 +1173,7 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r339: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
+/* ---------- r340: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
@@ -1359,6 +1359,8 @@ async function shrinkReqBlob(blob, maxDim, maxBytes) {
 window.sendReadAidRequest = async () => {
   if (!readAid.gridBlob || !readAid.splitBlob || readAid.sending) return;
   if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
+  const comment = (($('readAidComment') || {}).value || '').trim();
+  const assignee = (($('readAidAssignee') || {}).value || 'azusa');
   readAid.sending = true; render();
   try {
     const d = new Date(), pad = n => ('0' + n).slice(-2);
@@ -1371,10 +1373,9 @@ window.sendReadAidRequest = async () => {
     ];
     await putFile(images[0].path, new Uint8Array(await grid.arrayBuffer()), '依頼画像を追加');
     await putFile(images[1].path, new Uint8Array(await split.arrayBuffer()), '依頼画像を追加');
-    const comment = (($('readAidComment') || {}).value || '').trim();
     const req = {
       id, created_at: d.toISOString(), requester: 'kosuke',
-      assignee: (($('readAidAssignee') || {}).value || 'azusa'),
+      assignee,
       type: 'プロンプト作成', title: comment || '見本画像からプロンプト作成',
       body: comment, images, urgent: false, status: 'pending',
       result_commit: '', error: '', updated_at: d.toISOString()
