@@ -1,4 +1,4 @@
-/* プロンプト作成 r337 */
+/* プロンプト作成 r338 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,7 +1173,7 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r337: 画像読み取り補助（確認タブ・3分割は上下12%重なり・2枚まとめて保存） ----------
+/* ---------- r338: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
@@ -1260,10 +1260,10 @@ async function makeReadSplit(im) {
 function renderReadAid() {
   const body = !readAid.open ? '' : `<div class="readAidBody">
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
-    ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"><button class="b wide" onclick="saveReadAid('grid')">${ICON.dl}グリッド画像を保存</button></div>` : ''}
-    ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"><button class="b wide" onclick="saveReadAid('split')">${ICON.dl}3分割画像を保存</button></div>` : ''}
+    ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
+    ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
     ${readAid.gridUrl && readAid.splitUrl ? `<button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}2枚まとめて保存</button>` : ''}
-    ${readAid.gridUrl ? `<div class="readAidNote">保存ボタン、または画像の長押しでも保存できるよ</div>` : ''}
+    ${readAid.gridUrl ? `<div class="readAidNote">画像の長押しでも1枚ずつ保存できるよ</div>` : ''}
   </div>`;
   return `<div class="card readAid">
     <button class="readAidHead" onclick="toggleReadAid()">${ICON.eye}<span>画像読み取り補助</span><span class="chev2">${readAid.open ? '▲' : '▼'}</span></button>
