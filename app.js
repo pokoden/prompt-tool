@@ -1,4 +1,4 @@
-/* プロンプト作成 r340 */
+/* プロンプト作成 r341 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,7 +1173,7 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r340: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
+/* ---------- r341: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
