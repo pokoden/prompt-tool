@@ -1,4 +1,4 @@
-/* プロンプト作成 r335 */
+/* プロンプト作成 r336 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,7 +1173,7 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r335: 画像読み取り補助（確認タブ） ----------
+/* ---------- r336: 画像読み取り補助（確認タブ・3分割は上下12%重なり） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
@@ -1221,11 +1221,14 @@ async function makeReadGrid(im) {
 async function makeReadSplit(im) {
   const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
   let targetW = Math.min(1440, Math.max(1080, Math.round(w0 * 1.5)));
-  targetW = Math.min(targetW, Math.max(640, Math.round(4096 * w0 / Math.max(1, h0))));
+  targetW = Math.min(targetW, Math.max(640, Math.round(4096 * w0 / Math.max(1, h0 * 1.16))));
   const gap = Math.max(6, Math.round(targetW / 160));
+  const overlap = Math.round(h0 / 3 * 0.12);
   const parts = [0, 1, 2].map(i => {
-    const y0 = Math.round(h0 * i / 3), y1 = Math.round(h0 * (i + 1) / 3);
-    return { y0, sh: Math.max(1, y1 - y0), ph: Math.max(1, Math.round(Math.max(1, y1 - y0) * targetW / Math.max(1, w0))) };
+    const baseY0 = Math.round(h0 * i / 3), baseY1 = Math.round(h0 * (i + 1) / 3);
+    const y0 = Math.max(0, baseY0 - (i ? overlap : 0));
+    const y1 = Math.min(h0, baseY1 + (i < 2 ? overlap : 0));
+    return { y0, baseY0, baseY1, sh: Math.max(1, y1 - y0), ph: Math.max(1, Math.round(Math.max(1, y1 - y0) * targetW / Math.max(1, w0))) };
   });
   const c = document.createElement('canvas');
   c.width = targetW; c.height = parts.reduce((a, p) => a + p.ph, 0) + gap * 2;
@@ -1235,6 +1238,16 @@ async function makeReadSplit(im) {
   const names = ['上', '中', '下'];
   parts.forEach((p, i) => {
     x.drawImage(im, 0, p.y0, w0, p.sh, 0, y, targetW, p.ph);
+    const line = Math.max(2, Math.round(targetW / 500));
+    for (const baseY of [p.baseY0, p.baseY1]) {
+      if (p.y0 < baseY && baseY < p.y0 + p.sh) {
+        const py = y + Math.round((baseY - p.y0) * p.ph / Math.max(1, p.sh));
+        x.strokeStyle = 'rgba(0,0,0,.41)'; x.lineWidth = line + 2;
+        x.beginPath(); x.moveTo(0, py); x.lineTo(targetW, py); x.stroke();
+        x.strokeStyle = 'rgba(255,255,255,.59)'; x.lineWidth = line;
+        x.beginPath(); x.moveTo(0, py); x.lineTo(targetW, py); x.stroke();
+      }
+    }
     const size = Math.max(28, Math.min(64, Math.round(targetW / 18)));
     const m = Math.max(10, Math.round(size / 2));
     drawReadLabel(x, names[i], m, y + m, size, 'la');
