@@ -1,4 +1,4 @@
-/* プロンプト作成 r336 */
+/* プロンプト作成 r337 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1173,7 +1173,7 @@ window.saveGallery = async () => {
 };
 
 
-/* ---------- r336: 画像読み取り補助（確認タブ・3分割は上下12%重なり） ----------
+/* ---------- r337: 画像読み取り補助（確認タブ・3分割は上下12%重なり・2枚まとめて保存） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
@@ -1262,6 +1262,7 @@ function renderReadAid() {
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"><button class="b wide" onclick="saveReadAid('grid')">${ICON.dl}グリッド画像を保存</button></div>` : ''}
     ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"><button class="b wide" onclick="saveReadAid('split')">${ICON.dl}3分割画像を保存</button></div>` : ''}
+    ${readAid.gridUrl && readAid.splitUrl ? `<button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}2枚まとめて保存</button>` : ''}
     ${readAid.gridUrl ? `<div class="readAidNote">保存ボタン、または画像の長押しでも保存できるよ</div>` : ''}
   </div>`;
   return `<div class="card readAid">
@@ -1300,19 +1301,38 @@ window.onReadAidFile = async el => {
     render();
   }
 };
-window.saveReadAid = async kind => {
+function readAidFile(kind) {
   const blob = kind === 'grid' ? readAid.gridBlob : readAid.splitBlob;
-  if (!blob) return;
+  if (!blob) return null;
   const name = `${readAid.name || 'image'}_${kind === 'grid' ? 'grid' : 'split3'}.jpg`;
-  const file = new File([blob], name, { type: 'image/jpeg' });
+  return new File([blob], name, { type: 'image/jpeg' });
+}
+function downloadReadAid(kind) {
+  const file = readAidFile(kind);
+  if (!file) return;
+  const a = document.createElement('a');
+  const u = URL.createObjectURL(file);
+  a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+window.saveReadAid = async kind => {
+  const file = readAidFile(kind);
+  if (!file) return;
   if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
   }
-  const a = document.createElement('a');
-  const u = URL.createObjectURL(blob);
-  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 4000);
+  downloadReadAid(kind);
+};
+window.saveReadAidBoth = async () => {
+  const files = [readAidFile('grid'), readAidFile('split')].filter(Boolean);
+  if (files.length < 2) return;
+  if (navigator.canShare && navigator.share && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  downloadReadAid('grid');
+  setTimeout(() => downloadReadAid('split'), 350);
 };
 
 /* ---------- 確認 ---------- */
