@@ -528,11 +528,13 @@ function restoreRow(slot, v, dropMissing) {
 }
 function restoreSnap(s) {
   if (!s || !s.sel) return;
+  const keepSize = st.sel.size;
   st.sel = {};
   for (const slot of SLOTS) {
     const v = selRow(s.sel, slot.key);
     st.sel[slot.key] = !v && slot.key === 'lock' ? undefined : restoreRow(slot, v);
   }
+  st.sel.size = keepSize;
   ensureLock();
   st.outputEdit = null;
   st.open = '';
@@ -1377,10 +1379,10 @@ function renderReadAid() {
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
     ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
-    ${readAid.gridUrl && readAid.splitUrl ? `<button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}2枚まとめて保存</button>
-    <div class="readAidReq">
-      <select id="readAidAssignee"><option value="both" selected>2人へ</option><option value="azusa">梓へ</option><option value="yui">結へ</option></select>
-      <input id="readAidComment" placeholder="一言（例：右向き）">
+    ${readAid.gridUrl && readAid.splitUrl ? `<div class="readAidReq">
+      <select id="readAidAssignee" onchange="readAid.assignee=this.value"><option value="both"${(readAid.assignee || 'both') === 'both' ? ' selected' : ''}>2人へ</option><option value="azusa"${readAid.assignee === 'azusa' ? ' selected' : ''}>梓へ</option><option value="yui"${readAid.assignee === 'yui' ? ' selected' : ''}>結へ</option></select>
+      <input id="readAidComment" placeholder="一言（例：右向き）" value="${esc(readAid.comment || '')}" oninput="readAid.comment=this.value">
+      <button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}コメント付きで2枚まとめて保存</button>
       <button class="b wide" onclick="sendReadAidRequest()"${readAid.sending ? ' disabled' : ''}>${readAid.sending ? '送ってる…' : '掲示板へ依頼'}</button>
     </div>` : ''}
     ${readAid.gridUrl ? `<div class="readAidNote">画像の長押しでも1枚ずつ保存できるよ</div>` : ''}
@@ -1447,9 +1449,20 @@ window.saveReadAid = async kind => {
 window.saveReadAidBoth = async () => {
   const files = [readAidFile('grid'), readAidFile('split')].filter(Boolean);
   if (files.length < 2) return;
-  if (navigator.canShare && navigator.share && navigator.canShare({ files })) {
-    try { await navigator.share({ files }); return; }
-    catch (e) { if (e && e.name === 'AbortError') return; }
+  const comment = ((($('readAidComment') || {}).value || readAid.comment || '')).trim();
+  readAid.comment = comment;
+  if (navigator.canShare && navigator.share) {
+    const payload = comment ? { files, text: comment, title: comment } : { files };
+    if (navigator.canShare(payload)) {
+      try { await navigator.share(payload); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    } else if (navigator.canShare({ files })) {
+      try { await navigator.share({ files }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+  }
+  if (comment && navigator.clipboard) {
+    try { await navigator.clipboard.writeText(comment); status('コメントをコピーして2枚保存するよ', true); } catch (e) {}
   }
   downloadReadAid('grid');
   setTimeout(() => downloadReadAid('split'), 350);
@@ -1474,8 +1487,9 @@ async function shrinkReqBlob(blob, maxDim, maxBytes) {
 window.sendReadAidRequest = async () => {
   if (!readAid.gridBlob || !readAid.splitBlob || readAid.sending) return;
   if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
-  const comment = (($('readAidComment') || {}).value || '').trim();
-  const assignee = (($('readAidAssignee') || {}).value || 'both');
+  const comment = ((($('readAidComment') || {}).value || readAid.comment || '')).trim();
+  const assignee = (($('readAidAssignee') || {}).value || readAid.assignee || 'both');
+  readAid.comment = comment; readAid.assignee = assignee;
   readAid.sending = true; render();
   try {
     const d = new Date(), pad = n => ('0' + n).slice(-2);
@@ -1511,6 +1525,7 @@ function lookItems(cat) {
 }
 /* r306: 確認タブの「反映」— この1件だけ作成タブの該当スロットに入れる（他のスロットは触らない） */
 window.applyLookItem = (kind, id) => {
+  const keepSize = st.sel.size;
   let slot = null, v = null;
   if (kind === 'pose') {
     const p = poseById(id);
@@ -1527,6 +1542,7 @@ window.applyLookItem = (kind, id) => {
     v = rec;
   }
   st.sel[slot.key] = restoreRow(slot, v);
+  st.sel.size = keepSize;
   if (slot.key === 'lock') rememberQuality(st.sel.lock);
   ensureLock();
   st.outputEdit = null; st.list = ''; hideSug();
@@ -1921,6 +1937,7 @@ window.bulkGalDelete = async () => {
 };
 /* r314: 一括反映のコア。選んだ順に反映し、同じ欄に複数入る時は文章をつなげて全部入れる（上書きしない） */
 function bulkApplyCore(items) {
+  const keepSize = st.sel.size;
   const filled = new Set();
   let applied = 0;
   for (const g of items) {
@@ -1952,6 +1969,7 @@ function bulkApplyCore(items) {
     g.n = (g.n || 0) + 1; g.last = now();
     applied++;
   }
+  st.sel.size = keepSize;
   return applied;
 }
 window.bulkApplyCore = bulkApplyCore;
@@ -2526,6 +2544,7 @@ function syncGalleryTexts() {
 window.syncGalleryTexts = syncGalleryTexts;
 
 function applyGal(id) {
+  const keepSize = st.sel.size;
   const g = galById(id);
   if (!g) return;
   if (gEdit) { gEdit = null; resetAttach(); }
@@ -2545,6 +2564,7 @@ function applyGal(id) {
     const ed = keys.find(k => st.sel[k] && st.sel[k].edited && resolvedText(k));
     st.open = ed || '';
   }
+  st.sel.size = keepSize;
   st.list = ''; hideSug();
   g.n = (g.n || 0) + 1; g.last = now();
   scheduleSave();
