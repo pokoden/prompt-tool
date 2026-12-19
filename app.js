@@ -1,4 +1,4 @@
-/* プロンプト作成 r348 */
+/* プロンプト作成 r349 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1835,6 +1835,7 @@ function galLive() { const del = new Set(U.galleryDel || []); return (U.gallery 
 function galImgFor(kind, id) {
   let best = null, bs = '';
   for (const g of galLive()) {
+    if (gcOf(g) === '完成品') continue; /* r349: 編集画面の見本画像に完成品を出さない（確認画面の数字と同じ扱い） */
     const sel = (g.snap && g.snap.sel) || {};
     const hit = kind === 'pose' ? !!(sel.pose && sel.pose.id === id) : Object.entries(sel).some(([k, v]) => k !== 'pose' && v && legacyId(k, v) === id);
     if (!hit) continue;
