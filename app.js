@@ -1,4 +1,4 @@
-/* プロンプト作成 r349 */
+/* プロンプト作成 r350 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -2597,7 +2597,7 @@ function renderAdd() {
     ${comboHTML('na_sub', c.pose ? 'ポーズの分類' : '小分類', sub0)}`}
     <input id="na_lab" type="text" placeholder="タイトル" autocomplete="off">
     <textarea id="na_tx" placeholder="本文"></textarea>
-    ${!galOnly && c.pose ? `<textarea id="na_zm" class="short" placeholder="ズーム"></textarea>` : ''}
+    <!-- r350: ズームは作成画面の補正プロンプト側にあるため、編集・追加画面のズーム欄は出さない -->
     <button class="b wide" onclick="addPart()">${ICON.add}${addEdit ? '直して保存' : '追加する'}</button>
     ${addEdit ? `<button class="b wide sub" onclick="cancelAddEdit()">やめる</button>` : ''}
   </div>`;
@@ -2623,7 +2623,7 @@ window.addPart = async () => {
       } else {
         const pid = addEdit.id, fromKind = addEdit.kind;
         const people = ($('na_ppl') && $('na_ppl').value) || '1人';
-        const zoom = ($('na_zm') && $('na_zm').value) || '';
+        const zoom = (poseById(pid) && poseById(pid).zoom) || ''; /* r350: 編集で既存ズームを消さない */
         if (c.pose) saveAsPose(pid, fromKind, sub, label, text, zoom, people);
         else saveAsPart(pid, fromKind, c, sub, label, text);
         const newKind = c.pose ? 'pose' : 'part';
@@ -2663,7 +2663,7 @@ window.addPart = async () => {
       if (!(await ask('同じタイトルのポーズがあります。「' + label + '」を上書きしますか？', '上書き', 'やめる'))) return;
       const people = ($('na_ppl') && $('na_ppl').value) || '1人';
       U.posesExtra = U.posesExtra || [];
-      const patch = { title: label, body: text, zoom: ($('na_zm') && $('na_zm').value) || '', people };
+      const patch = { title: label, body: text, zoom: dup.zoom || '', people }; /* r350: 上書きで既存ズームを消さない */
       if (sub) {
         patch.cat = poseCat(sub);
         const g = allPoses().find(p => p.cat === patch.cat && p.catGroup);
@@ -2682,7 +2682,7 @@ window.addPart = async () => {
     }
     const people = ($('na_ppl') && $('na_ppl').value) || '1人';
     U.posesExtra = U.posesExtra || [];
-    const it = { id: uid(), title: label, body: text, zoom: ($('na_zm') && $('na_zm').value) || '', people, at: now() };
+    const it = { id: uid(), title: label, body: text, zoom: '', people, at: now() };
     if (sub) {
       it.cat = poseCat(sub);
       const g = allPoses().find(p => p.cat === it.cat && p.catGroup);
