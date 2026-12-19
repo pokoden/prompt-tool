@@ -1,4 +1,4 @@
-/* プロンプト作成 r344 */
+/* プロンプト作成 r345 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -691,7 +691,8 @@ function tokenCard() {
 function renderMake() {
   if (!D) return tokenCard();
   ensureLock();
-  const z = zoomText();
+  const z0 = zoomText(); const edge = edgeText();
+  const z = z0 ? (edge && !z0.includes(edge.slice(0, 8)) ? z0 + edge : z0) : edge;
   const any = SLOTS.some(s => s.key !== 'lock' && s.key !== 'size' && st.sel[s.key]);
   return `<div class="bar"><div class="bt">${ICON.make}<span>組合</span></div><button class="mini" id="clrAll" ${any ? '' : 'disabled'} onclick="clearAll()">全部解除</button></div>
   <div class="ppl"><span class="pl">人数</span><select id="pplSel" onchange="setPeople(this.value)">${PEOPLE.map(([v, n]) => `<option value="${v}"${peopleSel === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
@@ -733,16 +734,20 @@ function fixClauses() {
     if (!sent.trim()) continue;
     const clauses = sent.split('、').map(x => x.trim()).filter(Boolean);
     clauses.forEach((c, i) => {
-      if (/成人女性|女性/.test(c) && !/成人男性|男性/.test(c.replace(/成人女性/g, ''))) person = 'female';
-      else if (/成人男性|男性/.test(c) && !/成人女性/.test(c)) person = 'male';
+      const fi = c.search(/成人女性|女性/); const mi = c.search(/成人男性|男性/);
+      if (fi >= 0 && (mi < 0 || fi < mi)) person = 'female';
+      else if (mi >= 0 && (fi < 0 || mi < fi)) person = 'male';
+      else if (/^(足裏|足指|太もも|お尻|胸|髪|顔)は/.test(c)) person = 'female';
       out.push({ text: c, person, first: i === 0, sent });
     });
   }
   return out;
 }
 function fixCategory(c) {
+  if (/上端は|左端は|右端は|下端は|上端で切れ|下端で切れ|左端で切れ|右端で切れ|画面いっぱい|余白/.test(c)) return 'edge';
   if (/カメラ/.test(c)) return 'camera';
   if (/前髪|目と眉毛|顔|目線|視線|耳|もみあげ|頭は|後頭部/.test(c)) return '顔の向き';
+  if (/脚|足裏|足指|膝|太もも|かかと|つま先|すね|ふくらはぎ/.test(c) && !/手|腕/.test(c)) return '脚と足裏と足指';
   if (/手|指|腕|肘|手首/.test(c)) return '手と指';
   if (/脚|足裏|足指|膝|太もも|かかと|つま先|すね|ふくらはぎ/.test(c)) return '脚と足裏と足指';
   if (/胴|胸|お腹|腰|背中|肩|お尻|股|ボクサーパンツ|服を着ていない|上半身|下半身/.test(c)) return '胴体';
@@ -765,13 +770,17 @@ function fixExtract(person) {
     if (cl.person !== person) continue;
     if (names.length && fixMan !== '全員' && !cl.text.includes(fixMan) && names.some(n => cl.text.includes(n))) continue;
     const cat = fixCategory(cl.text);
-    if (cat === 'camera') continue;
+    if (cat === 'camera' || cat === 'edge') continue;
     if (!groups[cat].includes(cl.text)) groups[cat].push(cl.text);
   }
   // ポーズ全体: 最初の骨組み文
   const first = poseBodyText().split('。').map(x => x.trim()).filter(Boolean)[0];
   if (first && ((person === 'female' && /女性/.test(first)) || (person === 'male' && /男性/.test(first)))) groups['ポーズ全体'] = [first];
   return groups;
+}
+function edgeText() {
+  const cs = fixClauses().filter(cl => fixCategory(cl.text) === 'edge').map(cl => cl.text);
+  return cs.length ? cs.join('、') + '。' : '';
 }
 function cameraText() {
   const sents = poseBodyText().split('。').map(x => x.trim()).filter(s => /カメラ/.test(s));
@@ -780,7 +789,8 @@ function cameraText() {
 function renderFix() {
   const body = poseBodyText();
   if (!body) return '';
-  const z = zoomText();
+  const z0 = zoomText(); const edge = edgeText();
+  const z = z0 ? (edge && !z0.includes(edge.slice(0, 8)) ? z0 + edge : z0) : edge;
   const cam = cameraText();
   const hasMan = /成人男性|男性/.test(body.replace(/成人女性/g, ''));
   let html = `<div class="card fixcard"><div class="bt"><span>補正プロンプト</span></div><div class="chips">`;
@@ -796,7 +806,9 @@ function renderFix() {
     }
     const groups = fixExtract(fixOpen);
     const chips = FIX_PARTS.filter(p => groups[p].length).map(p => {
-      const text = FIX_PREFIX + groups[p].join('、') + '。';
+      const subj = fixOpen === 'female' ? '成人女性は' : (fixMan !== '全員' ? fixMan + 'は' : '成人男性は');
+      const clauses = groups[p].map(c => /成人女性|女性|成人男性|男性/.test(c) ? c : subj + c);
+      const text = FIX_PREFIX + clauses.join('、') + '。';
       return `<button class="chip fixchip" data-fixtext="${esc(text)}" onclick="copyFix(this)">${p}</button>`;
     }).join('');
     html += `<div class="chips">${chips || '<span>抜粋できる文が無いよ</span>'}</div>`;
