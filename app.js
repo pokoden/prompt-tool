@@ -1,4 +1,4 @@
-/* プロンプト作成 r350 */
+/* プロンプト作成 r351 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -616,7 +616,7 @@ function askGalDel(g, target, n) {
   });
 }
 function showBody(title, body, zoom) {
-  modal(`<div class="mt">${esc(title)}</div><div class="prev big">${esc(body || '')}</div>${zoom ? `<div class="mt sm">ズーム</div><div class="prev">${esc(zoom)}</div>` : ''}
+  modal(`<div class="mt">${esc(title)}</div><div class="prev big">${esc(body || '')}</div>
     <div class="row two"><button class="sub" onclick="closeModal()">閉じる</button><button class="b" id="bodyCopy">${ICON.copy}コピー</button></div>`);
   $('bodyCopy').onclick = () => copyText(body || '');
 }
@@ -935,7 +935,6 @@ window.clearAll = async () => {
   if (gEdit) { gEdit = null; resetAttach(); }
   render();
 };
-window.copyZoom = () => { const z = zoomText(); if (z) copyText(z); };
 window.tapLab = key => {
   togList(key);
 };
