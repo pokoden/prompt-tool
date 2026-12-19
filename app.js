@@ -1,4 +1,4 @@
-/* プロンプト作成 r345 */
+/* プロンプト作成 r346 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1326,6 +1326,10 @@ async function makeReadGrid(im) {
   drawReadLabel(x, '画面右', w - m, m, size, 'ra');
   drawReadLabel(x, '上端', w / 2, m, size, 'ma');
   drawReadLabel(x, '下端', w / 2, h - m, size, 'md');
+  const small = Math.max(18, Math.round(size * 0.7));
+  for (let r = 0; r < 3; r++) for (let c2 = 0; c2 < 3; c2++) {
+    drawReadLabel(x, 'ABC'[r] + (c2 + 1), Math.round(w * c2 / 3) + m, Math.round(h * r / 3) + m + size, small, 'la');
+  }
   return canvasBlob(c);
 }
 async function makeReadSplit(im) {
