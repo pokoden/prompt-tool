@@ -1,4 +1,4 @@
-/* プロンプト作成 r343 */
+/* プロンプト作成 r344 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -719,47 +719,92 @@ function renderMake() {
   ${renderAttach()}${renderFix()}`;
 }
 
-/* ---------- r343: 補正プロンプト（1タップコピー） ---------- */
-const FIX_CATS = ['構図・ズーム', '女性', '男性', '手・指・脚'];
-const FIX_DEFAULTS = [
-  ['構図・ズーム', 'もっと寄せる', '上記のポーズは変えずにカメラをもっと近づけて、主役が画面いっぱいに大きく見える構図にする。'],
-  ['構図・ズーム', '余白を消す', '上記のポーズは変えずに余白を消して、主役が画面の端まで届く構図にする。'],
-  ['構図・ズーム', 'カメラを上から見下ろす', '上記のポーズは変えずにカメラを上から見下ろす角度にする。'],
-  ['構図・ズーム', 'カメラを下から見上げる', '上記のポーズは変えずにカメラを下から見上げる角度にする。'],
-  ['女性', '目線をカメラへ', '上記のポーズは変えずに成人女性の目線をカメラへ向ける。顔の向きも目線に合わせる。'],
-  ['女性', '目線を男性へ', '上記のポーズは変えずに成人女性の目線を成人男性へ向ける。顔の向きも目線に合わせる。'],
-  ['女性', '顔を正面寄りへ', '上記のポーズは変えずに成人女性の顔を正面寄りへ向ける。'],
-  ['女性', '耳ともみあげを見せる', '上記のポーズは変えずに成人女性の耳ともみあげが見えるように髪を整える。'],
-  ['女性', '髪を耳にかける', '上記のポーズは変えずに成人女性の髪を耳にかけて、耳と顔の輪郭を見せる。'],
-  ['男性', '前髪で目と眉毛を隠す', '上記のポーズは変えずに成人男性の前髪が目と眉毛を隠し、目と眉毛は無い。'],
-  ['男性', '上半身無服＋黒ボクサーパンツ', '上記のポーズは変えずに成人男性の上半身は服を着ていない。下半身は真っ黒のボクサーパンツだけを穿いている。'],
-  ['男性', '顔を女性の後ろに隠す', '上記のポーズは変えずに成人男性の頭は成人女性の後ろに隠れる。'],
-  ['手・指・脚', '指の本数と形を整える', '上記のポーズは変えずに手の指の本数と形を自然に整える。指は5本で、関節の向きをそろえる。'],
-  ['手・指・脚', '手の向きを整える', '上記のポーズは変えずに手の甲と手のひらの向きを自然に整える。親指の位置を正しくする。'],
-  ['手・指・脚', '足裏と足指を整える', '上記のポーズは変えずに足裏と足指の形を自然に整える。足指は5本で、親指が内側に来る。'],
-  ['手・指・脚', '脚のつながりを整える', '上記のポーズは変えずに脚のつながりを自然に整える。膝と足首の向きをそろえる。'],
-];
-let fixCat = '構図・ズーム';
-function fixItems() {
-  const map = new Map();
-  for (const [cat, label, text] of FIX_DEFAULTS) map.set(cat + '\t' + label, { cat, label, text });
-  for (const p of allParts()) {
-    if (p.cat !== 'ポーズ' || p.sub !== '修正・追加' || !p.label || !p.text) continue;
-    let cat = (p.tags || []).find(t => FIX_CATS.includes(t));
-    if (!cat) cat = /男性|ちんちん|ボクサー/.test(p.label) ? '男性' : /女性|マン|胸|顔|目線/.test(p.label) ? '女性' : /手|指|足|脚/.test(p.label) ? '手・指・脚' : '構図・ズーム';
-    map.set(cat + '\t' + p.label, { cat, label: p.label, text: p.text });
+/* ---------- r344: 補正プロンプト（本文抜粋・2段階展開） ---------- */
+let fixOpen = ''; // '' | 'female' | 'male'
+let fixMan = '全員';
+const FIX_PARTS = ['向き', 'ポーズ全体', '顔の向き', '胴体', '手と指', '脚と足裏と足指'];
+const FIX_PREFIX = '今の画像の他の部分は変えずに、次だけを正確に反映して。';
+function poseBodyText() { return resolvedText('pose') || ''; }
+function fixClauses() {
+  const body = poseBodyText();
+  const out = [];
+  let person = '';
+  for (const sent of body.split('。')) {
+    if (!sent.trim()) continue;
+    const clauses = sent.split('、').map(x => x.trim()).filter(Boolean);
+    clauses.forEach((c, i) => {
+      if (/成人女性|女性/.test(c) && !/成人男性|男性/.test(c.replace(/成人女性/g, ''))) person = 'female';
+      else if (/成人男性|男性/.test(c) && !/成人女性/.test(c)) person = 'male';
+      out.push({ text: c, person, first: i === 0, sent });
+    });
   }
-  return [...map.values()];
+  return out;
+}
+function fixCategory(c) {
+  if (/カメラ/.test(c)) return 'camera';
+  if (/前髪|目と眉毛|顔|目線|視線|耳|もみあげ|頭は|後頭部/.test(c)) return '顔の向き';
+  if (/手|指|腕|肘|手首/.test(c)) return '手と指';
+  if (/脚|足裏|足指|膝|太もも|かかと|つま先|すね|ふくらはぎ/.test(c)) return '脚と足裏と足指';
+  if (/胴|胸|お腹|腰|背中|肩|お尻|股|ボクサーパンツ|服を着ていない|上半身|下半身/.test(c)) return '胴体';
+  if (/向き|正面|横向き|斜め|後ろ姿|仰向け|うつ伏せ|横寝|座|立ち|膝立ち|四つん這い/.test(c)) return '向き';
+  return 'ポーズ全体';
+}
+function manNames() {
+  const body = poseBodyText();
+  const names = [];
+  for (const m of body.matchAll(/(画面左側の男性|画面右側の男性|左の男性|右の男性|背後の男性|後ろの男性|手前の男性|1人目の成人男性|2人目の成人男性|3人目の成人男性|1人目|2人目|3人目)/g)) {
+    if (!names.includes(m[1])) names.push(m[1]);
+  }
+  return names.length >= 2 ? names : [];
+}
+function fixExtract(person) {
+  const groups = {};
+  for (const part of FIX_PARTS) groups[part] = [];
+  const names = person === 'male' ? manNames() : [];
+  for (const cl of fixClauses()) {
+    if (cl.person !== person) continue;
+    if (names.length && fixMan !== '全員' && !cl.text.includes(fixMan) && names.some(n => cl.text.includes(n))) continue;
+    const cat = fixCategory(cl.text);
+    if (cat === 'camera') continue;
+    if (!groups[cat].includes(cl.text)) groups[cat].push(cl.text);
+  }
+  // ポーズ全体: 最初の骨組み文
+  const first = poseBodyText().split('。').map(x => x.trim()).filter(Boolean)[0];
+  if (first && ((person === 'female' && /女性/.test(first)) || (person === 'male' && /男性/.test(first)))) groups['ポーズ全体'] = [first];
+  return groups;
+}
+function cameraText() {
+  const sents = poseBodyText().split('。').map(x => x.trim()).filter(s => /カメラ/.test(s));
+  return sents.length ? FIX_PREFIX + sents.join('。') + '。' : '';
 }
 function renderFix() {
-  const items = fixItems().filter(i => i.cat === fixCat);
+  const body = poseBodyText();
+  if (!body) return '';
   const z = zoomText();
-  const zoomChip = fixCat === '構図・ズーム' && z ? `<button class="chip fixchip" data-fixtext="${esc(z)}" onclick="copyFix(this)">${ICON.zoom}このポーズのズーム</button>` : '';
-  return `<div class="card fixcard"><div class="bt"><span>補正プロンプト</span></div>
-  <div class="chips">${FIX_CATS.map(c => `<button class="chip${fixCat === c ? ' on' : ''}" onclick="setFixCat('${c}')">${c}</button>`).join('')}</div>
-  <div class="chips">${zoomChip}${items.map(i => `<button class="chip fixchip" data-fixtext="${esc(i.text)}" onclick="copyFix(this)">${esc(i.label)}</button>`).join('')}</div></div>`;
+  const cam = cameraText();
+  const hasMan = /成人男性|男性/.test(body.replace(/成人女性/g, ''));
+  let html = `<div class="card fixcard"><div class="bt"><span>補正プロンプト</span></div><div class="chips">`;
+  if (z) html += `<button class="chip fixchip" data-fixtext="${esc(z)}" onclick="copyFix(this)">${ICON.zoom}ズーム</button>`;
+  if (cam) html += `<button class="chip fixchip" data-fixtext="${esc(cam)}" onclick="copyFix(this)">カメラ</button>`;
+  html += `<button class="chip${fixOpen === 'female' ? ' on' : ''}" onclick="toggleFix('female')">女のポーズ</button>`;
+  if (hasMan) html += `<button class="chip${fixOpen === 'male' ? ' on' : ''}" onclick="toggleFix('male')">男のポーズ</button>`;
+  html += `</div>`;
+  if (fixOpen) {
+    const names = fixOpen === 'male' ? manNames() : [];
+    if (names.length) {
+      html += `<div class="chips">${['全員', ...names].map(n => `<button class="chip${fixMan === n ? ' on' : ''}" onclick="setFixMan('${n}')">${n}</button>`).join('')}</div>`;
+    }
+    const groups = fixExtract(fixOpen);
+    const chips = FIX_PARTS.filter(p => groups[p].length).map(p => {
+      const text = FIX_PREFIX + groups[p].join('、') + '。';
+      return `<button class="chip fixchip" data-fixtext="${esc(text)}" onclick="copyFix(this)">${p}</button>`;
+    }).join('');
+    html += `<div class="chips">${chips || '<span>抜粋できる文が無いよ</span>'}</div>`;
+  }
+  return html + `</div>`;
 }
-window.setFixCat = c => { fixCat = c; render(); };
+window.toggleFix = p => { fixOpen = fixOpen === p ? '' : p; fixMan = '全員'; render(); };
+window.setFixMan = n => { fixMan = n; render(); };
 window.copyFix = async el => {
   if (el._long) { el._long = false; return; }
   await copyText(el.dataset.fixtext || '');
