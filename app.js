@@ -1,4 +1,4 @@
-/* プロンプト作成 r342 */
+/* プロンプト作成 r343 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -715,10 +715,63 @@ function renderMake() {
       ${open ? (gEdit ? `<textarea class="body ed" data-k="${slot.key}" oninput="onBodyEdit('${slot.key}',this.value)">${esc(resolvedText(slot.key))}</textarea>` : `<div class="body">${esc(resolvedText(slot.key))}</div>`) : ''}
     </div>`;
   }).join('')}
-  ${z ? `<div class="zrow"><button class="zbtn" id="btnZoomCopy" onclick="copyZoom()">${ICON.zoom}ズームをコピー</button></div>` : ''}
   </div>
-  ${renderAttach()}`;
+  ${renderAttach()}${renderFix()}`;
 }
+
+/* ---------- r343: 補正プロンプト（1タップコピー） ---------- */
+const FIX_CATS = ['構図・ズーム', '女性', '男性', '手・指・脚'];
+const FIX_DEFAULTS = [
+  ['構図・ズーム', 'もっと寄せる', '上記のポーズは変えずにカメラをもっと近づけて、主役が画面いっぱいに大きく見える構図にする。'],
+  ['構図・ズーム', '余白を消す', '上記のポーズは変えずに余白を消して、主役が画面の端まで届く構図にする。'],
+  ['構図・ズーム', 'カメラを上から見下ろす', '上記のポーズは変えずにカメラを上から見下ろす角度にする。'],
+  ['構図・ズーム', 'カメラを下から見上げる', '上記のポーズは変えずにカメラを下から見上げる角度にする。'],
+  ['女性', '目線をカメラへ', '上記のポーズは変えずに成人女性の目線をカメラへ向ける。顔の向きも目線に合わせる。'],
+  ['女性', '目線を男性へ', '上記のポーズは変えずに成人女性の目線を成人男性へ向ける。顔の向きも目線に合わせる。'],
+  ['女性', '顔を正面寄りへ', '上記のポーズは変えずに成人女性の顔を正面寄りへ向ける。'],
+  ['女性', '耳ともみあげを見せる', '上記のポーズは変えずに成人女性の耳ともみあげが見えるように髪を整える。'],
+  ['女性', '髪を耳にかける', '上記のポーズは変えずに成人女性の髪を耳にかけて、耳と顔の輪郭を見せる。'],
+  ['男性', '前髪で目と眉毛を隠す', '上記のポーズは変えずに成人男性の前髪が目と眉毛を隠し、目と眉毛は無い。'],
+  ['男性', '上半身無服＋黒ボクサーパンツ', '上記のポーズは変えずに成人男性の上半身は服を着ていない。下半身は真っ黒のボクサーパンツだけを穿いている。'],
+  ['男性', '顔を女性の後ろに隠す', '上記のポーズは変えずに成人男性の頭は成人女性の後ろに隠れる。'],
+  ['手・指・脚', '指の本数と形を整える', '上記のポーズは変えずに手の指の本数と形を自然に整える。指は5本で、関節の向きをそろえる。'],
+  ['手・指・脚', '手の向きを整える', '上記のポーズは変えずに手の甲と手のひらの向きを自然に整える。親指の位置を正しくする。'],
+  ['手・指・脚', '足裏と足指を整える', '上記のポーズは変えずに足裏と足指の形を自然に整える。足指は5本で、親指が内側に来る。'],
+  ['手・指・脚', '脚のつながりを整える', '上記のポーズは変えずに脚のつながりを自然に整える。膝と足首の向きをそろえる。'],
+];
+let fixCat = '構図・ズーム';
+function fixItems() {
+  const map = new Map();
+  for (const [cat, label, text] of FIX_DEFAULTS) map.set(cat + '\t' + label, { cat, label, text });
+  for (const p of allParts()) {
+    if (p.cat !== 'ポーズ' || p.sub !== '修正・追加' || !p.label || !p.text) continue;
+    let cat = (p.tags || []).find(t => FIX_CATS.includes(t));
+    if (!cat) cat = /男性|ちんちん|ボクサー/.test(p.label) ? '男性' : /女性|マン|胸|顔|目線/.test(p.label) ? '女性' : /手|指|足|脚/.test(p.label) ? '手・指・脚' : '構図・ズーム';
+    map.set(cat + '\t' + p.label, { cat, label: p.label, text: p.text });
+  }
+  return [...map.values()];
+}
+function renderFix() {
+  const items = fixItems().filter(i => i.cat === fixCat);
+  const z = zoomText();
+  const zoomChip = fixCat === '構図・ズーム' && z ? `<button class="chip fixchip" data-fixtext="${esc(z)}" onclick="copyFix(this)">${ICON.zoom}このポーズのズーム</button>` : '';
+  return `<div class="card fixcard"><div class="bt"><span>補正プロンプト</span></div>
+  <div class="chips">${FIX_CATS.map(c => `<button class="chip${fixCat === c ? ' on' : ''}" onclick="setFixCat('${c}')">${c}</button>`).join('')}</div>
+  <div class="chips">${zoomChip}${items.map(i => `<button class="chip fixchip" data-fixtext="${esc(i.text)}" onclick="copyFix(this)">${esc(i.label)}</button>`).join('')}</div></div>`;
+}
+window.setFixCat = c => { fixCat = c; render(); };
+window.copyFix = async el => {
+  if (el._long) { el._long = false; return; }
+  await copyText(el.dataset.fixtext || '');
+  el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 900);
+};
+document.addEventListener('pointerdown', ev => {
+  const el = ev.target.closest && ev.target.closest('.fixchip');
+  if (!el) return;
+  el._tid = setTimeout(() => { el._long = true; showBody(el.textContent.trim(), el.dataset.fixtext || ''); }, 550);
+});
+document.addEventListener('pointerup', ev => { const el = ev.target.closest && ev.target.closest('.fixchip'); if (el && el._tid) clearTimeout(el._tid); });
+
 function renderAttach() {
   if (gEdit && !galById(gEdit.id)) gEdit = null;
   if (gEdit) return `<div class="card attach ged">
