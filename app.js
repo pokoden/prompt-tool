@@ -1,4 +1,4 @@
-/* プロンプト作成 r351 */
+/* プロンプト作成 r352 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -352,7 +352,7 @@ function allPoses() {
   const out = [];
   let ix = 0;
   for (const p of (catalog().poses || [])) { ix++; if (!del.has(p.id)) out.push(Object.assign({ _ix: ix }, p, (U.poseEdit || {})[p.id] || {})); }
-  for (const p of (U.posesExtra || [])) out.push(Object.assign({ _ix: 1e6 + ix++ }, p));
+  for (const p of (U.posesExtra || [])) { ix++; if (!del.has(p.id)) out.push(Object.assign({ _ix: 1e6 + ix }, p)); } /* r352: 削除済みの追加ポーズを復活させない */
   for (const p of out) p.cat = poseCat(p.cat);
   return out;
 }
