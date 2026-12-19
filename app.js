@@ -1,4 +1,4 @@
-/* プロンプト作成 r346 */
+/* プロンプト作成 r347 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
 const PARTS_PATH = 'prompt/parts.json';
@@ -1288,7 +1288,7 @@ window.saveGallery = async () => {
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
 function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
-function drawReadLabel(x, text, px, py, size, anchor) {
+function drawReadLabel(x, text, px, py, size, anchor, alpha) {
   x.save();
   x.font = `800 ${size}px -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif`;
   const padX = Math.max(8, Math.round(size / 3)), padY = Math.max(5, Math.round(size / 5));
@@ -1297,7 +1297,7 @@ function drawReadLabel(x, text, px, py, size, anchor) {
   if (anchor === 'ra') bx -= tw + padX * 2;
   else if (anchor === 'ma') bx -= (tw + padX * 2) / 2;
   else if (anchor === 'md') { bx -= (tw + padX * 2) / 2; by -= th + padY * 2; }
-  x.fillStyle = 'rgba(0,0,0,.65)';
+  x.fillStyle = 'rgba(0,0,0,' + (alpha == null ? .65 : alpha) + ')';
   if (x.roundRect) { x.beginPath(); x.roundRect(bx, by, tw + padX * 2, th + padY * 2, Math.max(6, size / 3)); x.fill(); }
   else x.fillRect(bx, by, tw + padX * 2, th + padY * 2);
   x.fillStyle = '#fff'; x.textBaseline = 'top';
@@ -1328,7 +1328,7 @@ async function makeReadGrid(im) {
   drawReadLabel(x, '下端', w / 2, h - m, size, 'md');
   const small = Math.max(18, Math.round(size * 0.7));
   for (let r = 0; r < 3; r++) for (let c2 = 0; c2 < 3; c2++) {
-    drawReadLabel(x, 'ABC'[r] + (c2 + 1), Math.round(w * c2 / 3) + m, Math.round(h * r / 3) + m + size, small, 'la');
+    drawReadLabel(x, 'ABC'[r] + (c2 + 1), Math.round(w * c2 / 3) + m, Math.round(h * r / 3) + m + (r === 0 ? size + small : 0), small, 'la', .28);
   }
   return canvasBlob(c);
 }
