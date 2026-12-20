@@ -1289,7 +1289,7 @@ window.saveGallery = async () => {
 /* ---------- r342: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
-let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '', cropSrc: null, cropRatio: [9,16], cropScale: 1, cropX: 0, cropY: 0, cropFlip: false, cropAngle: 0, cropBlob: null };
+let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '', cropSrc: null, cropRatio: [9,16], cropScale: 1, cropX: 0, cropY: 0, cropFlip: false, cropAngle: 0, cropBlob: null, cmpSrc: null, cmpMode: "overlay", cmpOpacity: 50, cmpScale: 1, cmpX: 0, cmpY: 0, cmpAngle: 0 };
 function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
 function drawReadLabel(x, text, px, py, size, anchor, alpha) {
   x.save();
@@ -1375,7 +1375,7 @@ async function makeReadSplit(im) {
   return canvasBlob(c);
 }
 function renderReadAid() {
-  if (readAid.cropSrc) requestAnimationFrame(() => paintCrop());
+  if (readAid.cropSrc) requestAnimationFrame(() => { paintCrop(); paintCompare(); });
   const body = !readAid.open ? '' : `<div class="readAidBody">
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
     ${readAid.cropSrc ? `<div class="cropBox">
@@ -1386,6 +1386,18 @@ function renderReadAid() {
       <button class="b wide" onclick="readCropped()">切り抜いて読み取る</button>
       <button class="sub wide" onclick="saveCropped()">切り抜き画像を保存</button>
       <button class="sub wide" onclick="readOriginal()">そのまま読み取る（切り抜きスキップ）</button>
+    </div>` : ''}
+    ${readAid.cropSrc ? `<div class="cropBox">
+      <label class="pick slim"><span class="pi">${ICON.gal}</span><span>生成画像を選んで比べる</span><input type="file" accept="image/*" onchange="onCompareFile(this)"></label>
+      ${readAid.cmpSrc ? `<div class="cropRatios">
+        <button class="chip${readAid.cmpMode==='overlay'?' on':''}" onclick="setCmpMode('overlay')">半透明重ね</button>
+        <button class="chip${readAid.cmpMode==='side'?' on':''}" onclick="setCmpMode('side')">左右並べ</button>
+        <button class="chip${readAid.cmpMode==='stack'?' on':''}" onclick="setCmpMode('stack')">上下並べ</button></div>
+      <canvas id="cmpCanvas" class="cropCanvas"></canvas>
+      <input type="range" min="0" max="100" value="${readAid.cmpOpacity}" oninput="readAid.cmpOpacity=Number(this.value);paintCompare()">
+      <input type="range" min="50" max="200" value="${Math.round(readAid.cmpScale*100)}" oninput="readAid.cmpScale=Number(this.value)/100;paintCompare()">
+      <input type="range" min="-45" max="45" value="${Math.round(readAid.cmpAngle)}" oninput="readAid.cmpAngle=Number(this.value);paintCompare()">
+      <button class="sub wide" onclick="saveCompare()">比較画像を保存</button>` : ''}
     </div>` : ''}
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
     ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
@@ -1456,6 +1468,16 @@ window.saveCropped=async()=>{const b=await makeCroppedBlob();const file=new File
 document.addEventListener('pointerdown',e=>{const c=e.target.closest&&e.target.closest('#cropCanvas');if(!c)return;e.preventDefault();c.setPointerCapture(e.pointerId);const pts=c._pts||(c._pts=new Map());pts.set(e.pointerId,{x:e.clientX,y:e.clientY});c._pinch=pts.size===2?{d:Math.hypot([...pts.values()][0].x-[...pts.values()][1].x,[...pts.values()][0].y-[...pts.values()][1].y),s:readAid.cropScale,a:Math.atan2([...pts.values()][1].y-[...pts.values()][0].y,[...pts.values()][1].x-[...pts.values()][0].x),ang:readAid.cropAngle}:null;});
 document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('#cropCanvas');if(!c||!c._pts||!c._pts.has(e.pointerId))return;e.preventDefault();const old=c._pts.get(e.pointerId);const dx=e.clientX-old.x,dy=e.clientY-old.y;c._pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const rect=c.getBoundingClientRect();if(c._pts.size===2&&c._pinch){const v=[...c._pts.values()];const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);readAid.cropScale=Math.max(.5,Math.min(4,c._pinch.s*d/Math.max(1,c._pinch.d)));let da=(Math.atan2(v[1].y-v[0].y,v[1].x-v[0].x)-c._pinch.a)*180/Math.PI;if(da>180)da-=360;if(da<-180)da+=360;readAid.cropAngle=Math.max(-45,Math.min(45,c._pinch.ang+da));}else{readAid.cropX+=dx*720/rect.width;readAid.cropY+=dy*720/rect.width;}paintCrop();});
 for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,e=>{const c=e.target.closest&&e.target.closest('#cropCanvas');if(c&&c._pts){c._pts.delete(e.pointerId);c._pinch=null;}});
+
+function baseCropCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;drawCropTo(c,false);return c;}
+function drawCmpImage(x,src,dx,dy,dw,dh,alpha){x.save();x.globalAlpha=alpha;x.translate(dx+dw/2+readAid.cmpX*dw/720,dy+dh/2+readAid.cmpY*dw/720);x.rotate(readAid.cmpAngle*Math.PI/180);const cover=Math.max(dw/src.width,dh/src.height)*readAid.cmpScale;x.drawImage(src,-src.width*cover/2,-src.height*cover/2,src.width*cover,src.height*cover);x.restore();}
+function paintCompare(){const c=$('cmpCanvas');if(!c||!readAid.cmpSrc||!readAid.cropSrc)return;const [w,h]=cropDims(720);if(readAid.cmpMode==='side'){c.width=w;c.height=Math.round(h/2);}else if(readAid.cmpMode==='stack'){c.width=Math.round(w/2);c.height=h;}else{c.width=w;c.height=h;}const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);if(readAid.cmpMode==='overlay'){x.drawImage(baseCropCanvas(w,h),0,0);drawCmpImage(x,readAid.cmpSrc,0,0,w,h,readAid.cmpOpacity/100);}else if(readAid.cmpMode==='side'){const hw=Math.round(w/2);x.drawImage(baseCropCanvas(hw,c.height),0,0);x.save();x.beginPath();x.rect(hw,0,w-hw,c.height);x.clip();drawCmpImage(x,readAid.cmpSrc,hw,0,w-hw,c.height,1);x.restore();}else{const hh=Math.round(h/2);x.drawImage(baseCropCanvas(c.width,hh),0,0);x.save();x.beginPath();x.rect(0,hh,c.width,h-hh);x.clip();drawCmpImage(x,readAid.cmpSrc,0,hh,c.width,h-hh,1);x.restore();}}
+window.setCmpMode=m=>{readAid.cmpMode=m;render();requestAnimationFrame(paintCompare);};
+window.onCompareFile=async el=>{const f=el.files&&el.files[0];if(!f)return;let im=null,u='';try{if(window.createImageBitmap){try{im=await createImageBitmap(f,{imageOrientation:'from-image'});}catch(e){}}if(!im){const got=await loadImg(f);im=got.im;u=got.u;}const sw=im.naturalWidth||im.width,sh=im.naturalHeight||im.height;const k=Math.min(1,2048/Math.max(sw,sh));const src=document.createElement('canvas');src.width=Math.max(1,Math.round(sw*k));src.height=Math.max(1,Math.round(sh*k));src.getContext('2d').drawImage(im,0,0,src.width,src.height);readAid.cmpSrc=src;readAid.cmpScale=1;readAid.cmpX=0;readAid.cmpY=0;readAid.cmpAngle=0;render();requestAnimationFrame(paintCompare);}finally{if(u)URL.revokeObjectURL(u);if(im&&im.close)im.close();}};
+window.saveCompare=async()=>{paintCompare();const c=$('cmpCanvas');if(!c)return;const b=await canvasBlob(c);const file=new File([b],`${readAid.name||'image'}_compare.jpg`,{type:'image/jpeg'});if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e&&e.name==='AbortError')return;}}const a=document.createElement('a');const u=URL.createObjectURL(file);a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);};
+document.addEventListener('pointerdown',e=>{const c=e.target.closest&&e.target.closest('#cmpCanvas');if(!c)return;e.preventDefault();c.setPointerCapture(e.pointerId);const pts=c._pts||(c._pts=new Map());pts.set(e.pointerId,{x:e.clientX,y:e.clientY});c._pinch=pts.size===2?{d:Math.hypot([...pts.values()][0].x-[...pts.values()][1].x,[...pts.values()][0].y-[...pts.values()][1].y),s:readAid.cmpScale,a:Math.atan2([...pts.values()][1].y-[...pts.values()][0].y,[...pts.values()][1].x-[...pts.values()][0].x),ang:readAid.cmpAngle}:null;});
+document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('#cmpCanvas');if(!c||!c._pts||!c._pts.has(e.pointerId))return;e.preventDefault();const old=c._pts.get(e.pointerId);const dx=e.clientX-old.x,dy=e.clientY-old.y;c._pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const rect=c.getBoundingClientRect();if(c._pts.size===2&&c._pinch){const v=[...c._pts.values()];const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);readAid.cmpScale=Math.max(.5,Math.min(2,c._pinch.s*d/Math.max(1,c._pinch.d)));let da=(Math.atan2(v[1].y-v[0].y,v[1].x-v[0].x)-c._pinch.a)*180/Math.PI;if(da>180)da-=360;if(da<-180)da+=360;readAid.cmpAngle=Math.max(-45,Math.min(45,c._pinch.ang+da));}else{readAid.cmpX+=dx*720/rect.width;readAid.cmpY+=dy*720/rect.width;}paintCompare();});
+for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,e=>{const c=e.target.closest&&e.target.closest('#cmpCanvas');if(c&&c._pts){c._pts.delete(e.pointerId);c._pinch=null;}});
 function readAidFile(kind) {
   const blob = kind === 'grid' ? readAid.gridBlob : readAid.splitBlob;
   if (!blob) return null;
