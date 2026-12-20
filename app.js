@@ -1290,7 +1290,7 @@ window.saveGallery = async () => {
 /* ---------- r342: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
-let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '', cropSrc: null, cropRatio: [9,16], cropScale: 1, cropX: 0, cropY: 0, cropFlip: false, cropAngle: 0, cropBlob: null, cmpSrc: null, cmpMode: "overlay", cmpOpacity: 50, cmpScale: 1, cmpX: 0, cmpY: 0, cmpAngle: 0, fmt: {}, fmtOther: '' };
+let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '', cropSrc: null, cropRatio: [9,16], cropScale: 1, cropX: 0, cropY: 0, cropFlip: false, cropAngle: 0, cropBlob: null, cmpSrc: null, cmpMode: "overlay", cmpOpacity: 50, cmpScale: 1, cmpX: 0, cmpY: 0, cmpAngle: 0, fmt: {}, fmtOther: '', fmtOut: '' };
 function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
 function drawReadLabel(x, text, px, py, size, anchor, alpha) {
   x.save();
@@ -1377,10 +1377,10 @@ async function makeReadSplit(im) {
 }
 
 const FMT_GROUPS=[['向き','体の向き',['正面','後ろ姿','右斜め前','左斜め前','右斜め後ろ','左斜め後ろ','真横'],0],['女姿勢','女の姿勢',['立ち','座り','あぐら','正座','横座り','膝立ち','仰向け','うつ伏せ','四つん這い'],0],['男姿勢','男の姿勢',['なし（1人）','立ち','座り','膝立ち','仰向け','うつ伏せ','部分参加'],0],['カメラ','カメラ角度',['正面水平','上から見下ろし','下から見上げ','斜め前','斜め後ろ','男性一人称'],0],['脚','脚・膝と表裏',['膝曲げ','膝伸ばし','脚開き','脚閉じ','前側（すね）','後ろ側（ふくらはぎ・足裏）'],1],['視線','視線',['カメラ','相手を見る','下・横','目閉じ','見えない'],0]];
-function fmtText(){const lines=[];for(const [k,label,,multi] of FMT_GROUPS){const v=readAid.fmt[k];if(multi){if(v&&v.length)lines.push(label+'：'+v.join('、'));}else if(v)lines.push(label+'：'+v);}const o=(readAid.fmtOther||'').trim();if(o)lines.push('その他：'+o);return lines.length?'【幸輔フォーマット】\n'+lines.join('\n'):'';}
-window.setFmt=(k,v,multi)=>{if(multi){const a=readAid.fmt[k]||(readAid.fmt[k]=[]);const i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v);}else readAid.fmt[k]=readAid.fmt[k]===v?'':v;render();};
-window.resetFmt=()=>{readAid.fmt={};readAid.fmtOther='';render();};
-function fmtHtml(){return `<div class="fmtBox"><div class="mt">幸輔フォーマット（任意・タップだけ）</div>${FMT_GROUPS.map(([k,label,opts,multi])=>`<div class="mt">${label}</div><div class="cropRatios">${opts.map(o=>{const on=multi?(readAid.fmt[k]||[]).includes(o):readAid.fmt[k]===o;return `<button class="chip${on?' on':''}" onclick="setFmt('${k}','${o}',${multi})">${o}</button>`;}).join('')}</div>`).join('')}<input id="fmtOther" placeholder="その他（接触・補足）" value="${esc(readAid.fmtOther||'')}" oninput="readAid.fmtOther=this.value"><button class="sub" onclick="resetFmt()">フォーマットをリセット</button></div>`;}
+function fmtText(){const lines=[];for(const [k,label,,multi] of FMT_GROUPS){const v=readAid.fmt[k];if(multi){if(v&&v.length)lines.push(label+'：'+v.join('、'));}else if(v)lines.push(label+'：'+v);}return lines.length?'【幸輔フォーマット】\n'+lines.join('\n'):'';}
+window.setFmt=(k,v,multi)=>{if(multi){const a=readAid.fmt[k]||(readAid.fmt[k]=[]);const i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v);}else readAid.fmt[k]=readAid.fmt[k]===v?'':v;const keep=(readAid.fmtOut||'').split('\n').filter(l=>l&&l!=='【幸輔フォーマット】'&&!FMT_GROUPS.some(g=>l.startsWith(g[1]+'：')));readAid.fmtOut=fmtText()+(keep.length?(fmtText()?'\n':'【幸輔フォーマット】\n')+keep.join('\n'):'');render();};
+window.resetFmt=()=>{readAid.fmt={};readAid.fmtOther='';readAid.fmtOut='';render();};
+function fmtHtml(){return `<div class="fmtBox"><div class="mt">幸輔フォーマット（任意・タップだけ）</div>${FMT_GROUPS.map(([k,label,opts,multi])=>`<div class="mt">${label}</div><div class="cropRatios">${opts.map(o=>{const on=multi?(readAid.fmt[k]||[]).includes(o):readAid.fmt[k]===o;return `<button class="chip${on?' on':''}" onclick="setFmt('${k}','${o}',${multi})">${o}</button>`;}).join('')}</div>`).join('')}<textarea id="fmtOut" rows="4" placeholder="その他・補足はここに直接書けるよ" oninput="readAid.fmtOut=this.value">${esc(readAid.fmtOut||'')}</textarea><button class="sub" onclick="resetFmt()">フォーマットをリセット</button></div>`;}
 function renderReadAid() {
   if (readAid.cropSrc) requestAnimationFrame(() => { paintCrop(); paintCompare(); const o=$('cmpOpacity'); if(o&&!o._bound){o._bound=true; const f=()=>{readAid.cmpOpacity=Number(o.value); const v=$('cmpOpacityVal'); if(v)v.textContent=o.value; paintCompare();}; o.addEventListener('input',f); o.addEventListener('change',f);} });
   const body = !readAid.open ? '' : `<div class="readAidBody">
@@ -1513,7 +1513,7 @@ window.saveReadAidBoth = async () => {
   await ensureReadAidBlobs();
   const files = [readAidFile('grid'), readAidFile('split')].filter(Boolean);
   if (files.length < 2) return;
-  const comment = fmtText(); readAid.comment = comment;
+  const comment = (readAid.fmtOut||fmtText()).trim(); readAid.comment = comment;
   if (navigator.canShare && navigator.share) {
     const payload = comment ? { files, text: comment, title: comment } : { files };
     if (navigator.canShare(payload)) {
@@ -1551,7 +1551,7 @@ window.sendReadAidRequest = async () => {
   if (readAid.sending || !readAid.cropSrc) return;
   await ensureReadAidBlobs();
   if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
-  const comment = fmtText();
+  const comment = (readAid.fmtOut||fmtText()).trim();
   const assignee = (($('readAidAssignee') || {}).value || readAid.assignee || 'both');
   readAid.comment = comment; readAid.assignee = assignee;
   readAid.sending = true; render();
