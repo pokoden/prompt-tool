@@ -81,6 +81,7 @@ const ICON = {
   look: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   gal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4.5 4"/></svg>',
   add: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>',
+  read: '<svg viewBox="0 0 24 24"><path d="M4 8.5h3l1.8-2.5h6.4L17 8.5h3v10H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   io: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
   zoom: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 8v6M8 11h6"/></svg>',
@@ -91,7 +92,7 @@ const ICON = {
   x: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>',
   ar: '<svg viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>'
 };
-const TABS = [['make', '作成'], ['look', '確認'], ['gal', 'ギャラリー'], ['add', '追加'], ['io', '取込']];
+const TABS = [['make', '作成'], ['look', '確認'], ['gal', 'ギャラリー'], ['read', '見本'], ['add', '追加'], ['io', '取込']];
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -1394,7 +1395,7 @@ function renderReadAid() {
         <button class="chip${readAid.cmpMode==='side'?' on':''}" onclick="setCmpMode('side')">左右並べ</button>
         <button class="chip${readAid.cmpMode==='stack'?' on':''}" onclick="setCmpMode('stack')">上下並べ</button></div>
       <canvas id="cmpCanvas" class="cropCanvas"></canvas>
-      <label class="mt">生成画像の透明度</label><input type="range" min="0" max="100" value="${readAid.cmpOpacity}" oninput="readAid.cmpOpacity=Number(this.value);paintCompare()" onchange="readAid.cmpOpacity=Number(this.value);paintCompare()">
+      <label class="mt">生成画像の透明度 <span id="cmpOpacityVal">${readAid.cmpOpacity}</span></label><input id="cmpOpacity" type="range" min="0" max="100" value="${readAid.cmpOpacity}">
       <button class="sub wide" onclick="saveCompare()">比較画像を保存</button>` : ''}
     </div>` : ''}
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
@@ -1606,7 +1607,7 @@ window.applyLookItem = (kind, id) => {
   status('反映したよ', true);
 };
 function renderLook() {
-  if (!D) return renderReadAid() + tokenCard();
+  if (!D) return tokenCard();
   const cat = LOOK_CATS.find(c => c.key === look.cat);
   const chips = `<div class="chips">${LOOK_CATS.map(c => `<button class="chip${look.cat === c.key ? ' on' : ''}" onclick="setLookCat('${c.key}')">${esc(c.name)}</button>`).join('')}</div>`;
   const q = look.q.trim();
@@ -1636,7 +1637,7 @@ function renderLook() {
       list = `<div class="card list">${html}</div>`;
     }
   }
-  return `${renderReadAid()}<div class="card">
+  return `<div class="card">
     ${chips}
     <div class="srch"><input type="search" id="lookq" value="${esc(look.q)}" placeholder="タイトル" autocomplete="off" oninput="onLook(this.value)">
     ${(look.cat || look.q) ? `<button class="mini" onclick="clearLook()">解除</button>` : ''}</div>
@@ -3342,6 +3343,7 @@ function render(opt) {
   if (tab === 'make') app.innerHTML = renderMake();
   else if (tab === 'look') app.innerHTML = renderLook();
   else if (tab === 'gal') app.innerHTML = renderGal();
+  else if (tab === 'read') { readAid.open = true; app.innerHTML = renderReadAid(); }
   else if (tab === 'add') app.innerHTML = renderAdd();
   else app.innerHTML = renderIo();
   renderDock();
