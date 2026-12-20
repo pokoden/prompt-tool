@@ -1289,7 +1289,7 @@ window.saveGallery = async () => {
 /* ---------- r342: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
    slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
-let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '' };
+let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '', cropSrc: null, cropRatio: [9,16], cropScale: 1, cropX: 0, cropY: 0, cropFlip: false, cropBlob: null };
 function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
 function drawReadLabel(x, text, px, py, size, anchor, alpha) {
   x.save();
@@ -1377,6 +1377,15 @@ async function makeReadSplit(im) {
 function renderReadAid() {
   const body = !readAid.open ? '' : `<div class="readAidBody">
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
+    ${readAid.cropSrc ? `<div class="cropBox">
+      <div class="cropRatios">${[[9,16,'縦9:16'],[4,5,'縦4:5'],[3,4,'縦3:4'],[2,3,'縦2:3'],[1,1,'正方形1:1'],[3,2,'横3:2'],[4,3,'横4:3'],[16,9,'横16:9'],[21,9,'横21:9']].map(r=>`<button class="chip${readAid.cropRatio[0]===r[0]&&readAid.cropRatio[1]===r[1]?' on':''}" onclick="setCropRatio(${r[0]},${r[1]})">${r[2]}</button>`).join('')}</div>
+      <canvas id="cropCanvas" class="cropCanvas"></canvas>
+      <input id="cropZoom" type="range" min="50" max="400" value="${Math.round(readAid.cropScale*100)}" oninput="setCropZoom(this.value)">
+      <div class="row two"><button class="sub" onclick="flipCrop()">左右反転</button><button class="sub" onclick="resetCrop()">リセット</button></div>
+      <button class="b wide" onclick="readCropped()">切り抜いて読み取る</button>
+      <button class="sub wide" onclick="saveCropped()">切り抜き画像を保存</button>
+      <button class="sub wide" onclick="readOriginal()">そのまま読み取る（切り抜きスキップ）</button>
+    </div>` : ''}
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
     ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
     ${readAid.gridUrl && readAid.splitUrl ? `<div class="readAidReq">
@@ -1404,16 +1413,14 @@ window.onReadAidFile = async el => {
       catch (e) { im = null; }
     }
     if (!im) { const got = await loadImg(f); im = got.im; u = got.u; }
-    const gridBlob = await makeReadGrid(im);
-    const splitBlob = await makeReadSplit(im);
-    if (!gridBlob || !splitBlob) throw new Error('画像を作れなかった');
-    if (readAid.gridUrl) URL.revokeObjectURL(readAid.gridUrl);
-    if (readAid.splitUrl) URL.revokeObjectURL(readAid.splitUrl);
+    const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+    const k = Math.min(1, 2048 / Math.max(sw, sh));
+    const src = document.createElement('canvas');
+    src.width = Math.max(1, Math.round(sw * k)); src.height = Math.max(1, Math.round(sh * k));
+    src.getContext('2d').drawImage(im, 0, 0, src.width, src.height);
+    readAid.cropSrc = src; readAid.cropScale = 1; readAid.cropX = 0; readAid.cropY = 0; readAid.cropFlip = false;
     readAid.name = String(f.name || 'image').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'image';
-    readAid.gridBlob = gridBlob; readAid.splitBlob = splitBlob;
-    readAid.gridUrl = URL.createObjectURL(gridBlob);
-    readAid.splitUrl = URL.createObjectURL(splitBlob);
-    status('読み取り補助画像を作ったよ', true);
+    status('切り抜きを調整してね', true);
   } catch (e) {
     status(String(e.message || e), false);
   } finally {
@@ -1423,6 +1430,30 @@ window.onReadAidFile = async el => {
     render();
   }
 };
+
+function cropDims(longEdge) { const [rw,rh]=readAid.cropRatio; const w=rw>=rh?longEdge:Math.round(longEdge*rw/rh); const h=rw>=rh?Math.round(longEdge*rh/rw):longEdge; return [w,h]; }
+function drawCropTo(c, guide) {
+  const src=readAid.cropSrc; if(!src) return;
+  const x=c.getContext('2d'); x.fillStyle='#000'; x.fillRect(0,0,c.width,c.height);
+  const cover=Math.max(c.width/src.width,c.height/src.height)*readAid.cropScale;
+  const dw=src.width*cover, dh=src.height*cover;
+  const dx=(c.width-dw)/2+readAid.cropX*c.width/720, dy=(c.height-dh)/2+readAid.cropY*c.width/720;
+  x.save(); if(readAid.cropFlip){x.translate(c.width,0);x.scale(-1,1);} x.drawImage(src,readAid.cropFlip?c.width-dx-dw:dx,dy,dw,dh); x.restore();
+  if(guide){x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=2;for(const i of [1,2]){x.beginPath();x.moveTo(c.width*i/3,0);x.lineTo(c.width*i/3,c.height);x.moveTo(0,c.height*i/3);x.lineTo(c.width,c.height*i/3);x.stroke();}}
+}
+function paintCrop(){const c=$('cropCanvas');if(!c||!readAid.cropSrc)return;const [w,h]=cropDims(720);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}drawCropTo(c,true);const z=$('cropZoom');if(z)z.value=Math.round(readAid.cropScale*100);}
+window.setCropRatio=(w,h)=>{readAid.cropRatio=[w,h];readAid.cropScale=1;readAid.cropX=0;readAid.cropY=0;render();requestAnimationFrame(paintCrop);};
+window.setCropZoom=v=>{readAid.cropScale=Math.max(.5,Math.min(4,Number(v)/100));paintCrop();};
+window.flipCrop=()=>{readAid.cropFlip=!readAid.cropFlip;readAid.cropX=-readAid.cropX;paintCrop();};
+window.resetCrop=()=>{readAid.cropScale=1;readAid.cropX=0;readAid.cropY=0;readAid.cropFlip=false;paintCrop();};
+async function makeCroppedBlob(){const [w,h]=cropDims(1600);const c=document.createElement('canvas');c.width=w;c.height=h;drawCropTo(c,false);return canvasBlob(c);}
+async function buildReadAidFrom(blob){const im=await createImageBitmap(blob);try{const g=await makeReadGrid(im),sp=await makeReadSplit(im);if(readAid.gridUrl)URL.revokeObjectURL(readAid.gridUrl);if(readAid.splitUrl)URL.revokeObjectURL(readAid.splitUrl);readAid.gridBlob=g;readAid.splitBlob=sp;readAid.gridUrl=URL.createObjectURL(g);readAid.splitUrl=URL.createObjectURL(sp);}finally{if(im.close)im.close();}render();status('読み取り補助画像を作ったよ',true);}
+window.readCropped=async()=>{readAid.cropBlob=await makeCroppedBlob();await buildReadAidFrom(readAid.cropBlob);};
+window.readOriginal=async()=>{const b=await canvasBlob(readAid.cropSrc);await buildReadAidFrom(b);};
+window.saveCropped=async()=>{const b=await makeCroppedBlob();const file=new File([b],`${readAid.name||'image'}_crop.jpg`,{type:'image/jpeg'});if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e&&e.name==='AbortError')return;}}const a=document.createElement('a');const u=URL.createObjectURL(file);a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);};
+document.addEventListener('pointerdown',e=>{const c=e.target.closest&&e.target.closest('#cropCanvas');if(!c)return;e.preventDefault();c.setPointerCapture(e.pointerId);const pts=c._pts||(c._pts=new Map());pts.set(e.pointerId,{x:e.clientX,y:e.clientY});c._pinch=pts.size===2?{d:Math.hypot([...pts.values()][0].x-[...pts.values()][1].x,[...pts.values()][0].y-[...pts.values()][1].y),s:readAid.cropScale}:null;});
+document.addEventListener('pointermove',e=>{const c=e.target.closest&&e.target.closest('#cropCanvas');if(!c||!c._pts||!c._pts.has(e.pointerId))return;e.preventDefault();const old=c._pts.get(e.pointerId);const dx=e.clientX-old.x,dy=e.clientY-old.y;c._pts.set(e.pointerId,{x:e.clientX,y:e.clientY});const rect=c.getBoundingClientRect();if(c._pts.size===2&&c._pinch){const v=[...c._pts.values()];const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);readAid.cropScale=Math.max(.5,Math.min(4,c._pinch.s*d/Math.max(1,c._pinch.d)));}else{readAid.cropX+=dx*720/rect.width;readAid.cropY+=dy*720/rect.width;}paintCrop();});
+for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,e=>{const c=e.target.closest&&e.target.closest('#cropCanvas');if(c&&c._pts){c._pts.delete(e.pointerId);c._pinch=null;}});
 function readAidFile(kind) {
   const blob = kind === 'grid' ? readAid.gridBlob : readAid.splitBlob;
   if (!blob) return null;
