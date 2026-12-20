@@ -1551,8 +1551,9 @@ window.sendReadAidRequest = async () => {
   if (readAid.sending || !readAid.cropSrc) return;
   await ensureReadAidBlobs();
   if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
-  const comment = (readAid.fmtOut||fmtText()).trim();
+  const ta=$('fmtOut'); if(ta)readAid.fmtOut=ta.value; const comment = (readAid.fmtOut||fmtText()).trim();
   const assignee = (($('readAidAssignee') || {}).value || readAid.assignee || 'both');
+  const who=assignee==='both'?'2人へ':assignee==='azusa'?'梓へ':'結へ'; if(!confirm('掲示板へ依頼を送りますか？\n宛先：'+who+'\n内容：'+(comment||'見本画像からプロンプト作成')))return;
   readAid.comment = comment; readAid.assignee = assignee;
   readAid.sending = true; render();
   try {
