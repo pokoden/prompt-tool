@@ -207,6 +207,19 @@ textarea.body.ed{display:block;width:calc(100% - 16px);min-height:120px;max-heig
 textarea.tsvtx{margin-top:10px;min-height:140px;font-family:ui-monospace,Menlo,monospace;white-space:pre;overflow-x:auto}
 .readAidReq{display:grid;gap:8px;margin-top:10px}.readAidReq select,.readAidReq input{width:100%;box-sizing:border-box;font-size:16px;padding:9px;border:1px solid #ccc;border-radius:8px;font-family:inherit;background:#fff;color:#111}.readAidReq input::placeholder{color:#777}
 .cropBox{margin-top:10px}.cropRatios{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.cropRatios::-webkit-scrollbar{display:none}.cropCanvas{display:block;width:100%;max-height:72dvh;object-fit:contain;background:#000;border-radius:12px;touch-action:none}.cropBox input[type=range]{width:100%;min-height:44px}
+.readAidBody{width:100%;max-width:100%;overflow-x:hidden}
+.readAidBody .cropCanvas,.readAidBody .readAidOut img{max-height:38dvh}
+.readAidBody .cropBox,.readAidBody .readAidOut{margin-top:6px}
+.readAidBody .cropRatios{gap:4px;padding-bottom:4px;max-width:100%}
+.readAidBody .chip{min-height:27px;padding:0 8px;font-size:12px;border-radius:14px}
+.readAidBody .mt{font-size:12px;margin:5px 0 3px}
+.readAidBody .fmtBox{margin-top:6px}
+.readAidBody .fmtBox textarea{min-height:64px;margin-top:5px;padding:6px 8px;font-size:16px;line-height:1.35}
+.readAidBody input[type=range]{min-height:28px;height:28px;margin:0}
+.readAidBody button.b,.readAidBody button.sub{min-height:34px;padding:0 10px;font-size:13px;border-radius:9px}
+.readAidBody .readAidReq{gap:5px;margin-top:6px}
+.readAidBody .readAidReq select,.readAidBody .readAidReq input{min-height:36px;padding:5px 8px;font-size:16px}
+.readAidBody .pick.slim{min-height:40px;font-size:13px}
 </style>
 </head>
 <body>
@@ -222,6 +235,6 @@ textarea.tsvtx{margin-top:10px;min-height:140px;font-family:ui-monospace,Menlo,m
 <div id="modal"></div>
 <div id="sug" class="sug" hidden></div>
 <div id="pick" class="sug" hidden></div>
-<script src="app.js?v=373"></script>
+<script src="app.js?v=374"></script>
 </body>
 </html>
