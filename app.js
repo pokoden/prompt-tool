@@ -1375,7 +1375,7 @@ async function makeReadSplit(im) {
   return canvasBlob(c);
 }
 function renderReadAid() {
-  if (readAid.cropSrc) requestAnimationFrame(() => { paintCrop(); paintCompare(); });
+  if (readAid.cropSrc) requestAnimationFrame(() => { paintCrop(); paintCompare(); const o=$('cmpOpacity'); if(o&&!o._bound){o._bound=true; const f=()=>{readAid.cmpOpacity=Number(o.value); const v=$('cmpOpacityVal'); if(v)v.textContent=o.value; paintCompare();}; o.addEventListener('input',f); o.addEventListener('change',f);} });
   const body = !readAid.open ? '' : `<div class="readAidBody">
     <label class="pick slim"><span class="pi">${ICON.gal}</span><span>${readAid.busy ? '作ってる…' : '見本画像を選ぶ'}</span><input type="file" accept="image/*" onchange="onReadAidFile(this)"${readAid.busy ? ' disabled' : ''}></label>
     ${readAid.cropSrc ? `<div class="cropBox">
