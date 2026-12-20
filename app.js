@@ -1384,29 +1384,23 @@ function renderReadAid() {
       <canvas id="cropCanvas" class="cropCanvas"></canvas>
       <label class="mt">切り抜きの拡大</label><input id="cropZoom" type="range" min="50" max="400" value="${Math.round(readAid.cropScale*100)}" oninput="setCropZoom(this.value)"><label class="mt">切り抜きの角度</label><input id="cropAngle" type="range" min="-45" max="45" value="${Math.round(readAid.cropAngle)}" oninput="setCropAngle(this.value)">
       <div class="row two"><button class="sub" onclick="flipCrop()">左右反転</button><button class="sub" onclick="resetCrop()">リセット</button></div>
-      <button class="b wide" onclick="readCropped()">切り抜いて読み取る</button>
-      <button class="sub wide" onclick="saveCropped()">切り抜き画像を保存</button>
-      <button class="sub wide" onclick="readOriginal()">そのまま読み取る（切り抜きスキップ）</button>
     </div>` : ''}
     ${readAid.cropSrc ? `<div class="cropBox">
       <label class="pick slim"><span class="pi">${ICON.gal}</span><span>生成画像を選んで比べる</span><input type="file" accept="image/*" onchange="onCompareFile(this)"></label>
       ${readAid.cmpSrc ? `<div class="cropRatios">
         <button class="chip${readAid.cmpMode==='overlay'?' on':''}" onclick="setCmpMode('overlay')">半透明重ね</button>
         <button class="chip${readAid.cmpMode==='side'?' on':''}" onclick="setCmpMode('side')">左右並べ</button>
-        <button class="chip${readAid.cmpMode==='stack'?' on':''}" onclick="setCmpMode('stack')">上下並べ</button></div>
+</div>
       <canvas id="cmpCanvas" class="cropCanvas"></canvas>
       <label class="mt">生成画像の透明度 <span id="cmpOpacityVal">${readAid.cmpOpacity}</span></label><input id="cmpOpacity" type="range" min="0" max="100" value="${readAid.cmpOpacity}">
-      <button class="sub wide" onclick="saveCompare()">比較画像を保存</button>` : ''}
+      <button class="b wide" onclick="saveCompareBoth()">半透明重ね＋左右並べの2枚まとめて保存</button><button class="b wide" onclick="sendCompareRequest()">見比べ2枚を掲示板へ送る</button>` : ''}
     </div>` : ''}
-    ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
-    ${readAid.splitUrl ? `<div class="readAidOut"><div class="mt">② 上・中・下の3分割</div><img src="${readAid.splitUrl}" alt="上・中・下の3分割画像"></div>` : ''}
-    ${readAid.gridUrl && readAid.splitUrl ? `<div class="readAidReq">
+    ${readAid.cropSrc ? `<div class="readAidReq">
       <select id="readAidAssignee" onchange="readAid.assignee=this.value"><option value="both"${(readAid.assignee || 'both') === 'both' ? ' selected' : ''}>2人へ</option><option value="azusa"${readAid.assignee === 'azusa' ? ' selected' : ''}>梓へ</option><option value="yui"${readAid.assignee === 'yui' ? ' selected' : ''}>結へ</option></select>
       <input id="readAidComment" placeholder="一言（例：右向き）" value="${esc(readAid.comment || '')}" oninput="readAid.comment=this.value">
       <button class="b wide" onclick="saveReadAidBoth()">${ICON.dl}コメント付きで2枚まとめて保存</button>
       <button class="b wide" onclick="sendReadAidRequest()"${readAid.sending ? ' disabled' : ''}>${readAid.sending ? '送ってる…' : '掲示板へ依頼'}</button>
     </div>` : ''}
-    ${readAid.gridUrl ? `<div class="readAidNote">画像の長押しでも1枚ずつ保存できるよ</div>` : ''}
   </div>`;
   return `<div class="card readAid">
     <button class="readAidHead" onclick="toggleReadAid()">${ICON.eye}<span>画像読み取り補助</span><span class="chev2">${readAid.open ? '▲' : '▼'}</span></button>
@@ -1451,7 +1445,7 @@ function drawCropTo(c, guide) {
   const dw=src.width*cover, dh=src.height*cover;
   const dx=(c.width-dw)/2+readAid.cropX*c.width/720, dy=(c.height-dh)/2+readAid.cropY*c.width/720;
   x.save(); x.translate(c.width/2+readAid.cropX*c.width/720,c.height/2+readAid.cropY*c.width/720); x.rotate(readAid.cropAngle*Math.PI/180); if(readAid.cropFlip)x.scale(-1,1); x.drawImage(src,-dw/2,-dh/2,dw,dh); x.restore();
-  if(guide){x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=2;for(const i of [1,2]){x.beginPath();x.moveTo(c.width*i/3,0);x.lineTo(c.width*i/3,c.height);x.moveTo(0,c.height*i/3);x.lineTo(c.width,c.height*i/3);x.stroke();}}
+  if(guide){x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=2;for(const i of [1,2]){x.beginPath();x.moveTo(c.width*i/3,0);x.lineTo(c.width*i/3,c.height);x.moveTo(0,c.height*i/3);x.lineTo(c.width,c.height*i/3);x.stroke();}const size=Math.max(20,Math.min(44,Math.round(Math.min(c.width,c.height)/18))),m=Math.max(8,Math.round(size/2)),small=Math.max(15,Math.round(size*.7));drawReadLabel(x,'画面左',m,m,size,'la');drawReadLabel(x,'画面右',c.width-m,m,size,'ra');drawReadLabel(x,'上端',c.width/2,m,size,'ma');drawReadLabel(x,'下端',c.width/2,c.height-m,size,'md');for(let r=0;r<3;r++)for(let c2=0;c2<3;c2++)drawReadLabel(x,'ABC'[r]+(c2+1),Math.round(c.width*c2/3)+m,Math.round(c.height*r/3)+m+(r===0?size+small:0),small,'la',.28);}
 }
 function paintCrop(){const c=$('cropCanvas');if(!c||!readAid.cropSrc)return;const [w,h]=cropDims(720);if(c.width!==w||c.height!==h){c.width=w;c.height=h;}drawCropTo(c,true);const z=$('cropZoom');if(z)z.value=Math.round(readAid.cropScale*100);const a=$('cropAngle');if(a)a.value=Math.round(readAid.cropAngle);}
 window.setCropRatio=(w,h)=>{readAid.cropRatio=[w,h];readAid.cropScale=1;readAid.cropX=0;readAid.cropY=0;render();requestAnimationFrame(paintCrop);};
@@ -1470,7 +1464,11 @@ for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,e=>{c
 
 function baseCropCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;drawCropTo(c,false);return c;}
 function drawCmpImage(x,src,dx,dy,dw,dh,alpha){x.save();x.globalAlpha=alpha;x.translate(dx+dw/2+readAid.cmpX*dw/720,dy+dh/2+readAid.cmpY*dw/720);x.rotate(readAid.cmpAngle*Math.PI/180);const cover=Math.max(dw/src.width,dh/src.height)*readAid.cmpScale;x.drawImage(src,-src.width*cover/2,-src.height*cover/2,src.width*cover,src.height*cover);x.restore();}
-window.paintCompare=function paintCompare(){const c=$('cmpCanvas');if(!c||!readAid.cmpSrc||!readAid.cropSrc)return;const [w,h]=cropDims(720);if(readAid.cmpMode==='side'){c.width=w;c.height=Math.round(h/2);}else if(readAid.cmpMode==='stack'){c.width=Math.round(w/2);c.height=h;}else{c.width=w;c.height=h;}const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);if(readAid.cmpMode==='overlay'){x.drawImage(baseCropCanvas(w,h),0,0);drawCmpImage(x,readAid.cmpSrc,0,0,w,h,readAid.cmpOpacity/100);}else if(readAid.cmpMode==='side'){const hw=Math.round(w/2);x.drawImage(baseCropCanvas(hw,c.height),0,0);x.save();x.beginPath();x.rect(hw,0,w-hw,c.height);x.clip();drawCmpImage(x,readAid.cmpSrc,hw,0,w-hw,c.height,1);x.restore();}else{const hh=Math.round(h/2);x.drawImage(baseCropCanvas(c.width,hh),0,0);x.save();x.beginPath();x.rect(0,hh,c.width,h-hh);x.clip();drawCmpImage(x,readAid.cmpSrc,0,hh,c.width,h-hh,1);x.restore();}}
+function drawCompareTo(c,mode){const [w,h]=cropDims(720);if(mode==='side'){c.width=w;c.height=Math.round(h/2);}else{c.width=w;c.height=h;}const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);if(mode==='overlay'){x.drawImage(baseCropCanvas(w,h),0,0);drawCmpImage(x,readAid.cmpSrc,0,0,w,h,readAid.cmpOpacity/100);}else{const hw=Math.round(w/2);x.drawImage(baseCropCanvas(hw,c.height),0,0);x.save();x.beginPath();x.rect(hw,0,w-hw,c.height);x.clip();drawCmpImage(x,readAid.cmpSrc,hw,0,w-hw,c.height,1);x.restore();}}
+window.paintCompare=function paintCompare(){const c=$('cmpCanvas');if(!c||!readAid.cmpSrc||!readAid.cropSrc)return;drawCompareTo(c,readAid.cmpMode==='side'?'side':'overlay');}
+async function compareFiles(){const out=[];for(const mode of ['overlay','side']){const c=document.createElement('canvas');drawCompareTo(c,mode);out.push(new File([await canvasBlob(c)],`${readAid.name||'image'}_compare_${mode}.jpg`,{type:'image/jpeg'}));}return out;}
+window.saveCompareBoth=async()=>{const files=await compareFiles();const comment=(readAid.comment||'').trim();if(navigator.canShare&&navigator.share){const payload=comment?{files,text:comment,title:comment}:{files};if(navigator.canShare(payload)){try{await navigator.share(payload);return;}catch(e){if(e&&e.name==='AbortError')return;}}}for(const f of files){const a=document.createElement('a');const u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);await new Promise(r=>setTimeout(r,350));}};
+window.sendCompareRequest=async()=>{if(readAid.sending||!readAid.cmpSrc)return;if(!tok()){status('トークンが無いので保存ボタンを使ってね',false);return;}const comment=(readAid.comment||'').trim(),assignee=readAid.assignee||'both';readAid.sending=true;render();try{const files=await compareFiles();const d=new Date(),pad=n=>('0'+n).slice(-2);const id='req'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+Math.random().toString(36).slice(2,7);const images=[{path:`ai-board/requests/images/${id}-1.jpg`,kind:'compare-overlay'},{path:`ai-board/requests/images/${id}-2.jpg`,kind:'compare-side'}];for(let i=0;i<2;i++){const b=await shrinkReqBlob(files[i],1280,700*1024);await putFile(images[i].path,new Uint8Array(await b.arrayBuffer()),'見比べ画像を追加');}const req={id,created_at:d.toISOString(),requester:'kosuke',assignee,type:'見比べ確認',title:comment||'見比べ確認',body:comment,images,urgent:true,status:'pending',result_commit:'',error:'',updated_at:d.toISOString()};await putFile(`ai-board/requests/${id}.json`,JSON.stringify(req,null,2)+'\n','依頼を追加');status('見比べ2枚を掲示板へ送ったよ（'+id+'）',true);}catch(e){status(String(e.message||e),false);}finally{readAid.sending=false;render();}};
 window.setCmpMode=m=>{readAid.cmpMode=m;render();requestAnimationFrame(paintCompare);};
 window.onCompareFile=async el=>{const f=el.files&&el.files[0];if(!f)return;let im=null,u='';try{if(window.createImageBitmap){try{im=await createImageBitmap(f,{imageOrientation:'from-image'});}catch(e){}}if(!im){const got=await loadImg(f);im=got.im;u=got.u;}const sw=im.naturalWidth||im.width,sh=im.naturalHeight||im.height;const k=Math.min(1,2048/Math.max(sw,sh));const src=document.createElement('canvas');src.width=Math.max(1,Math.round(sw*k));src.height=Math.max(1,Math.round(sh*k));src.getContext('2d').drawImage(im,0,0,src.width,src.height);readAid.cmpSrc=src;readAid.cmpScale=1;readAid.cmpX=0;readAid.cmpY=0;readAid.cmpAngle=0;render();requestAnimationFrame(paintCompare);}finally{if(u)URL.revokeObjectURL(u);if(im&&im.close)im.close();}};
 window.saveCompare=async()=>{paintCompare();const c=$('cmpCanvas');if(!c)return;const b=await canvasBlob(c);const file=new File([b],`${readAid.name||'image'}_compare.jpg`,{type:'image/jpeg'});if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e&&e.name==='AbortError')return;}}const a=document.createElement('a');const u=URL.createObjectURL(file);a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);};
@@ -1500,7 +1498,9 @@ window.saveReadAid = async kind => {
   }
   downloadReadAid(kind);
 };
+async function ensureReadAidBlobs(){const blob=await makeCroppedBlob();const im=await createImageBitmap(blob);try{readAid.gridBlob=await makeReadGrid(im);readAid.splitBlob=await makeReadSplit(im);}finally{if(im.close)im.close();}}
 window.saveReadAidBoth = async () => {
+  await ensureReadAidBlobs();
   const files = [readAidFile('grid'), readAidFile('split')].filter(Boolean);
   if (files.length < 2) return;
   const comment = ((($('readAidComment') || {}).value || readAid.comment || '')).trim();
@@ -1539,7 +1539,8 @@ async function shrinkReqBlob(blob, maxDim, maxBytes) {
   }
 }
 window.sendReadAidRequest = async () => {
-  if (!readAid.gridBlob || !readAid.splitBlob || readAid.sending) return;
+  if (readAid.sending || !readAid.cropSrc) return;
+  await ensureReadAidBlobs();
   if (!tok()) { status('トークンが無いので保存ボタンを使ってね', false); return; }
   const comment = ((($('readAidComment') || {}).value || readAid.comment || '')).trim();
   const assignee = (($('readAidAssignee') || {}).value || readAid.assignee || 'both');
