@@ -1513,7 +1513,7 @@ window.saveReadAidBoth = async () => {
   await ensureReadAidBlobs();
   const files = [readAidFile('grid'), readAidFile('split')].filter(Boolean);
   if (files.length < 2) return;
-  const comment = (readAid.fmtOut||fmtText()).trim(); readAid.comment = comment;
+  const ta=$('fmtOut'); if(ta)readAid.fmtOut=ta.value; const comment = (readAid.fmtOut||fmtText()).trim(); readAid.comment = comment; if(comment&&navigator.clipboard){try{await navigator.clipboard.writeText(comment);}catch(e){}}
   if (navigator.canShare && navigator.share) {
     const payload = comment ? { files, text: comment, title: comment } : { files };
     if (navigator.canShare(payload)) {
