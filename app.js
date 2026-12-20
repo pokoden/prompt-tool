@@ -1381,7 +1381,7 @@ function renderReadAid() {
     ${readAid.cropSrc ? `<div class="cropBox">
       <div class="cropRatios">${[[9,16,'縦9:16'],[4,5,'縦4:5'],[3,4,'縦3:4'],[2,3,'縦2:3'],[1,1,'正方形1:1'],[3,2,'横3:2'],[4,3,'横4:3'],[16,9,'横16:9'],[21,9,'横21:9']].map(r=>`<button class="chip${readAid.cropRatio[0]===r[0]&&readAid.cropRatio[1]===r[1]?' on':''}" onclick="setCropRatio(${r[0]},${r[1]})">${r[2]}</button>`).join('')}</div>
       <canvas id="cropCanvas" class="cropCanvas"></canvas>
-      <input id="cropZoom" type="range" min="50" max="400" value="${Math.round(readAid.cropScale*100)}" oninput="setCropZoom(this.value)"><input id="cropAngle" type="range" min="-45" max="45" value="${Math.round(readAid.cropAngle)}" oninput="setCropAngle(this.value)">
+      <label class="mt">切り抜きの拡大</label><input id="cropZoom" type="range" min="50" max="400" value="${Math.round(readAid.cropScale*100)}" oninput="setCropZoom(this.value)"><label class="mt">切り抜きの角度</label><input id="cropAngle" type="range" min="-45" max="45" value="${Math.round(readAid.cropAngle)}" oninput="setCropAngle(this.value)">
       <div class="row two"><button class="sub" onclick="flipCrop()">左右反転</button><button class="sub" onclick="resetCrop()">リセット</button></div>
       <button class="b wide" onclick="readCropped()">切り抜いて読み取る</button>
       <button class="sub wide" onclick="saveCropped()">切り抜き画像を保存</button>
@@ -1394,9 +1394,9 @@ function renderReadAid() {
         <button class="chip${readAid.cmpMode==='side'?' on':''}" onclick="setCmpMode('side')">左右並べ</button>
         <button class="chip${readAid.cmpMode==='stack'?' on':''}" onclick="setCmpMode('stack')">上下並べ</button></div>
       <canvas id="cmpCanvas" class="cropCanvas"></canvas>
-      <input type="range" min="0" max="100" value="${readAid.cmpOpacity}" oninput="readAid.cmpOpacity=Number(this.value);paintCompare()">
-      <input type="range" min="50" max="200" value="${Math.round(readAid.cmpScale*100)}" oninput="readAid.cmpScale=Number(this.value)/100;paintCompare()">
-      <input type="range" min="-45" max="45" value="${Math.round(readAid.cmpAngle)}" oninput="readAid.cmpAngle=Number(this.value);paintCompare()">
+      <label class="mt">生成画像の透明度</label><input type="range" min="0" max="100" value="${readAid.cmpOpacity}" oninput="readAid.cmpOpacity=Number(this.value);paintCompare()">
+      <label class="mt">生成画像の拡大</label><input type="range" min="50" max="200" value="${Math.round(readAid.cmpScale*100)}" oninput="readAid.cmpScale=Number(this.value)/100;paintCompare()">
+      <label class="mt">生成画像の角度</label><input type="range" min="-45" max="45" value="${Math.round(readAid.cmpAngle)}" oninput="readAid.cmpAngle=Number(this.value);paintCompare()">
       <button class="sub wide" onclick="saveCompare()">比較画像を保存</button>` : ''}
     </div>` : ''}
     ${readAid.gridUrl ? `<div class="readAidOut"><div class="mt">① 3×3グリッド</div><img src="${readAid.gridUrl}" alt="3×3グリッド画像"></div>` : ''}
