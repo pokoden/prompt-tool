@@ -1947,7 +1947,25 @@ window.delItem = async (kind, id) => {
 /* ---------- ギャラリー ---------- */
 const GAL_SORTS = SORTS.filter(s => s[0] !== 'def' && s[0] !== 'use'); /* r321: ギャラリー側に「ギャラリーが多い順」は出さない */
 if (!GAL_SORTS.some(s => s[0] === galSort)) galSort = 'add';
-function galList() { return sortList(galLive().filter(g => gcOf(g) === galCat && (!galSub || galSubOf(g) === galSub)), galSort, g => g.name || ''); }
+/* r377: ギャラリーの人数（1人／複数人）。ポーズの人数、保存時の人数、名前の先頭の順に見る */
+function galPeopleOf(g) {
+  const snapPeople = g && g.snap && g.snap.sel && g.snap.sel.pose && g.snap.sel.pose.people;
+  const first = String(snapPeople || g.name || '').match(/^([0-9]+)人/);
+  if (first) return Number(first[1]);
+  const t = galPromptTarget(g);
+  const pose = t && t.kind === 'pose' ? poseById(t.id) : null;
+  const m = String((pose && pose.people) || '').match(/^([0-9]+)人/);
+  return m ? Number(m[1]) : 0;
+}
+function galPeopleRow() {
+  if (galCat !== 'ポーズ') return '';
+  const base = galLive().filter(g => gcOf(g) === galCat && (!galSub || galSubOf(g) === galSub));
+  const one = base.filter(g => galPeopleOf(g) === 1).length;
+  const multi = base.filter(g => galPeopleOf(g) > 1).length;
+  const btn = (v, label, count) => `<button class="galpplbtn${galPeople === v ? ' on' : ''}" onclick="setGalPeople('${v}')">${label}<span class="gcn">${count}</span></button>`;
+  return `<div class="galppl"><div class="galppllabel">人数で絞る</div><div class="galpplseg">${btn('', '全部', base.length)}${btn('1', '1人', one)}${btn('multi', '複数人', multi)}</div></div>`;
+}
+function galList() { return sortList(galLive().filter(g => gcOf(g) === galCat && (!galSub || galSubOf(g) === galSub) && (!galPeople || (galPeople === '1' ? galPeopleOf(g) === 1 : galPeopleOf(g) > 1))), galSort, g => g.name || ''); }
 /* r318: 今の分類の小分類チップ（2種類以上ある時だけ。完成品・サンプルには出さない） */
 function galSubRow() {
   if (galCat === '完成品' || galCat === 'サンプル') return '';
@@ -1964,6 +1982,8 @@ function galSubRow() {
 let galMode = ''; /* r314: '' | 'del' | 'apply' */
 let galSub = ''; /* r318: 小分類の絞り込み（'' は全部） */
 window.setGalSub = s => { galSub = s || ''; render(); };
+let galPeople = ''; /* r377: 人数の絞り込み（'' は全部、'1' は1人、'multi' は複数人） */
+window.setGalPeople = v => { galPeople = v || ''; render(); };
 let galSel = []; /* r314: 選択した順に保持（同じ欄は後から足した順に全部入る） */
 function renderGal() {
   if (!D) return tokenCard();
@@ -1972,7 +1992,7 @@ function renderGal() {
   for (const g of galLive()) cnt[gcOf(g)] = (cnt[gcOf(g)] || 0) + 1;
   const bulkRow = galMode ? '' : `<div class="row galbulk"><button class="b red" onclick="enterGalMode('del')">一括削除</button><button class="b hot" onclick="enterGalMode('apply')">一括反映</button></div>`;
   const bulkBar = galMode ? `<div style="height:72px"></div><div class="bulkbar"><span class="bulkn">${galSel.length}件選択中</span><button class="b" onclick="bulkGalBack()">戻る</button>${galMode === 'del' ? `<button class="b red" onclick="bulkGalDelete()">一括削除</button>` : `<button class="b hot" onclick="bulkGalApply()">一括反映</button>`}</div>` : '';
-  return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${galSubRow()}${bulkRow}</div>
+  return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${galSubRow()}${galPeopleRow()}${bulkRow}</div>
   ${list.length ? `<div class="grid">${list.map(g => `<div class="gt${galSel.includes(g.id) ? ' sel' : ''}${galMode === 'apply' && !String(g.text || '').trim() && !g.snap ? ' dim' : ''}" data-id="${esc(g.id)}">
       <div class="ph"><img data-src="${esc(g.thumb || g.img)}" alt=""></div>
       <div class="gn">${esc(g.name || '')}</div>
@@ -2055,7 +2075,7 @@ window.bulkGalApply = () => {
   status(n + '件を反映したよ', true);
 };
 window.setGalSort = k => { galSort = k; LS.set('pr_sort_gal', k); render(); };
-window.setGalCat = n => { galCat = n; galSub = ''; LS.set('pr_galcat', n); render(); };
+window.setGalCat = n => { galCat = n; galSub = ''; galPeople = ''; LS.set('pr_galcat', n); render(); };
 let imgQ = [], imgBusy = 0;
 function fetchImg(path) {
   if (imgCache.has(path)) return Promise.resolve(imgCache.get(path));
