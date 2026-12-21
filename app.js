@@ -357,7 +357,7 @@ function allPoses() {
   for (const p of out) p.cat = poseCat(p.cat);
   return out;
 }
-const POSE_CAT_MAP = { '足裏見せ': '足裏指見せ', '足指見せ': '足裏指見せ' };
+const POSE_CAT_MAP = { '胸見せ': '胸', '胸責め': '胸', '足裏指見せ': '足', '足裏見せ': '足', '足指見せ': '足', '足責め': '足', 'お尻見せ': 'お尻', 'マンコ見せ': 'マンコ', '脇見せ': '脇' }; /* r378: 小分類を見せ・責めから部位名へ統合 */
 const poseCat = c => POSE_CAT_MAP[c] || c || '';
 function groupByFirst(arr, keyOf) {
   const order = new Map();
