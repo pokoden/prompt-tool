@@ -1985,6 +1985,13 @@ window.setGalSub = s => { galSub = s || ''; render(); };
 let galPeople = ''; /* r377: 人数の絞り込み（'' は全部、'1' は1人、'multi' は複数人） */
 window.setGalPeople = v => { galPeople = v || ''; render(); };
 let galSel = []; /* r314: 選択した順に保持（同じ欄は後から足した順に全部入る） */
+function galBadges(g) {
+  const vals = Array.isArray(g.fixed) ? g.fixed : [];
+  const map = { '背': 'bg', '家': 'furn', '道': 'tool' };
+  const badges = vals.filter(v => map[v]);
+  if (!badges.length) return '';
+  return `<div class="gbadges">${badges.map(v => `<span class="gbadge ${map[v]}">${v}</span>`).join('')}</div>`;
+}
 function renderGal() {
   if (!D) return tokenCard();
   const list = galList();
@@ -1995,7 +2002,7 @@ function renderGal() {
   return `<div class="card"><div class="chips gcs">${GAL_CATS.map(([n]) => `<button class="chip${galCat === n ? ' on' : ''}" onclick="setGalCat('${n}')">${n}${cnt[n] ? `<span class="gcn">${cnt[n]}</span>` : ''}</button>`).join('')}</div>${sortBar(galSort, 'setGalSort', GAL_SORTS)}${galSubRow()}${galPeopleRow()}${bulkRow}</div>
   ${list.length ? `<div class="grid">${list.map(g => `<div class="gt${galSel.includes(g.id) ? ' sel' : ''}${galMode === 'apply' && !String(g.text || '').trim() && !g.snap ? ' dim' : ''}" data-id="${esc(g.id)}">
       <div class="ph"><img data-src="${esc(g.thumb || g.img)}" alt=""></div>
-      <div class="gn">${esc(g.name || '')}</div>
+      <div class="gn">${galBadges(g)}<div class="gtitle">${esc(g.name || '')}</div></div>
     </div>`).join('')}</div>` : `<div class="card empty">${ICON.gal}<span>まだない</span></div>`}${bulkBar}`;
 }
 window.enterGalMode = m => { galMode = m; galSel = []; render(); window.scrollTo(0, 0); };
