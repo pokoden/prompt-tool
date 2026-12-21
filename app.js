@@ -308,7 +308,13 @@ function legacyId(key, v) {
 function migrateQuality() {
   const fx = U.fixedText;
   if (!D || !fx || FIXED_PRESETS.some(p => p.text === fx)) return;
-  if (allParts().some(x => x.cat === Q_CAT && x.text === fx)) return;
+  const qs = allParts().filter(x => x.cat === Q_CAT);
+  if (qs.some(x => x.text === fx)) return;
+  if (qs.length) {
+    const cur = qs.find(x => x.id === U.qualityId) || qs[0];
+    if (cur) { U.qualityId = cur.id; U.fixedText = cur.text || ''; scheduleSave(); }
+    return;
+  }
   U.partsExtra = U.partsExtra || [];
   U.partsExtra.push({ id: uid(), cat: Q_CAT, sub: Q_CAT, label: '設定', text: fx, tags: [], at: now() });
   scheduleSave();
