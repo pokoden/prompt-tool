@@ -1,6 +1,7 @@
-/* プロンプト作成 r352 */
+/* プロンプト作成 r382 */
 (() => {
 const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
+const BOARD_API = 'https://api.github.com/repos/pokoden/ai-board/contents/';
 const PARTS_PATH = 'prompt/parts.json';
 const USER_PATH = 'prompt/user.json';
 const GAL_DIR = 'prompt/gallery/';
@@ -282,6 +283,18 @@ async function putFile(path, bytes, msg) {
   if (g.ok) s = (await g.json()).sha;
   const r = await gh(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, content: b64enc(bytes), sha: s }) });
   if (!r.ok) throw new Error(r.status === 403 || r.status === 404 ? '画像を保存する権限がないよ（トークン）' : '画像を保存できなかった（' + r.status + '）');
+}
+async function ghBoard(path, opt = {}) {
+  return fetch(BOARD_API + path, Object.assign({ cache: 'no-store' }, opt, {
+    headers: Object.assign({ Authorization: 'Bearer ' + tok(), Accept: 'application/vnd.github+json' }, opt.headers || {})
+  }));
+}
+async function putBoardFile(path, bytes, msg) {
+  let s;
+  const g = await ghBoard(path + '?t=' + Date.now());
+  if (g.ok) s = (await g.json()).sha;
+  const r = await ghBoard(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, content: b64enc(bytes), sha: s }) });
+  if (!r.ok) throw new Error(r.status === 403 || r.status === 404 ? '依頼を保存する権限がないよ（トークン）' : '依頼を保存できなかった（' + r.status + '）');
 }
 async function delFile(path) {
   const g = await gh(path + '?t=' + Date.now());
@@ -1488,7 +1501,7 @@ function drawCompareTo(c,mode){const [w,h]=cropDims(720);if(mode==='side'){c.wid
 window.paintCompare=function paintCompare(){const c=$('cmpCanvas');if(!c||!readAid.cmpSrc||!readAid.cropSrc)return;drawCompareTo(c,readAid.cmpMode==='side'?'side':'overlay');}
 async function compareFiles(){const out=[];for(const mode of ['overlay','side']){const c=document.createElement('canvas');drawCompareTo(c,mode);out.push(new File([await canvasBlob(c)],`${readAid.name||'image'}_compare_${mode}.jpg`,{type:'image/jpeg'}));}return out;}
 window.saveCompareBoth=async()=>{const files=await compareFiles();const comment=(readAid.cmpComment||'').trim();if(navigator.canShare&&navigator.share){const payload=comment?{files,text:comment,title:comment}:{files};if(navigator.canShare(payload)){try{await navigator.share(payload);return;}catch(e){if(e&&e.name==='AbortError')return;}}}for(const f of files){const a=document.createElement('a');const u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);await new Promise(r=>setTimeout(r,350));}};
-window.sendCompareRequest=async()=>{if(readAid.sending||!readAid.cmpSrc)return;if(!tok()){status('トークンが無いので保存ボタンを使ってね',false);return;}const comment=(readAid.cmpComment||'').trim(),assignee=readAid.cmpAssignee||'both';readAid.sending=true;render();try{const files=await compareFiles();const d=new Date(),pad=n=>('0'+n).slice(-2);const id='req'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+Math.random().toString(36).slice(2,7);const images=[{path:`ai-board/requests/images/${id}-1.jpg`,kind:'compare-overlay'},{path:`ai-board/requests/images/${id}-2.jpg`,kind:'compare-side'}];for(let i=0;i<2;i++){const b=await shrinkReqBlob(files[i],1280,700*1024);await putFile(images[i].path,new Uint8Array(await b.arrayBuffer()),'見比べ画像を追加');}const req={id,created_at:d.toISOString(),requester:'kosuke',assignee,type:'見比べ確認',title:comment||'見比べ確認',body:comment,images,urgent:true,status:'pending',result_commit:'',error:'',updated_at:d.toISOString()};await putFile(`ai-board/requests/${id}.json`,JSON.stringify(req,null,2)+'\n','依頼を追加');status('見比べ2枚を掲示板へ送ったよ（'+id+'）',true);}catch(e){status(String(e.message||e),false);}finally{readAid.sending=false;render();}};
+window.sendCompareRequest=async()=>{if(readAid.sending||!readAid.cmpSrc)return;if(!tok()){status('トークンが無いので保存ボタンを使ってね',false);return;}const comment=(readAid.cmpComment||'').trim(),assignee=readAid.cmpAssignee||'both';readAid.sending=true;render();try{const files=await compareFiles();const d=new Date(),pad=n=>('0'+n).slice(-2);const id='req'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())+Math.random().toString(36).slice(2,7);const images=[{path:`requests/images/${id}-1.jpg`,kind:'compare-overlay'},{path:`requests/images/${id}-2.jpg`,kind:'compare-side'}];for(let i=0;i<2;i++){const b=await shrinkReqBlob(files[i],1280,700*1024);await putBoardFile(images[i].path,new Uint8Array(await b.arrayBuffer()),'見比べ画像を追加');}const req={id,created_at:d.toISOString(),requester:'kosuke',assignee,type:'見比べ確認',title:comment||'見比べ確認',body:comment,images,urgent:true,status:'pending',result_commit:'',error:'',updated_at:d.toISOString()};await putBoardFile(`requests/${id}.json`,JSON.stringify(req,null,2)+'\n','依頼を追加');status('見比べ2枚を掲示板へ送ったよ（'+id+'）',true);}catch(e){status(String(e.message||e),false);}finally{readAid.sending=false;render();}};
 window.setCmpMode=m=>{readAid.cmpMode=m;render();requestAnimationFrame(paintCompare);};
 window.onCompareFile=async el=>{const f=el.files&&el.files[0];if(!f)return;let im=null,u='';try{if(window.createImageBitmap){try{im=await createImageBitmap(f,{imageOrientation:'from-image'});}catch(e){}}if(!im){const got=await loadImg(f);im=got.im;u=got.u;}const sw=im.naturalWidth||im.width,sh=im.naturalHeight||im.height;const k=Math.min(1,2048/Math.max(sw,sh));const src=document.createElement('canvas');src.width=Math.max(1,Math.round(sw*k));src.height=Math.max(1,Math.round(sh*k));src.getContext('2d').drawImage(im,0,0,src.width,src.height);readAid.cmpSrc=src;readAid.cmpScale=1;readAid.cmpX=0;readAid.cmpY=0;readAid.cmpAngle=0;render();requestAnimationFrame(paintCompare);}finally{if(u)URL.revokeObjectURL(u);if(im&&im.close)im.close();}};
 window.saveCompare=async()=>{paintCompare();const c=$('cmpCanvas');if(!c)return;const b=await canvasBlob(c);const file=new File([b],`${readAid.name||'image'}_compare.jpg`,{type:'image/jpeg'});if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e&&e.name==='AbortError')return;}}const a=document.createElement('a');const u=URL.createObjectURL(file);a.href=u;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);};
@@ -1572,11 +1585,11 @@ window.sendReadAidRequest = async () => {
     const grid = await shrinkReqBlob(readAid.gridBlob, 1024, 500 * 1024);
     const split = await shrinkReqBlob(readAid.splitBlob, 1600, 800 * 1024);
     const images = [
-      { path: `ai-board/requests/images/${id}-1.jpg`, kind: 'grid' },
-      { path: `ai-board/requests/images/${id}-2.jpg`, kind: 'split3' }
+      { path: `requests/images/${id}-1.jpg`, kind: 'grid' },
+      { path: `requests/images/${id}-2.jpg`, kind: 'split3' }
     ];
-    await putFile(images[0].path, new Uint8Array(await grid.arrayBuffer()), '依頼画像を追加');
-    await putFile(images[1].path, new Uint8Array(await split.arrayBuffer()), '依頼画像を追加');
+    await putBoardFile(images[0].path, new Uint8Array(await grid.arrayBuffer()), '依頼画像を追加');
+    await putBoardFile(images[1].path, new Uint8Array(await split.arrayBuffer()), '依頼画像を追加');
     const req = {
       id, created_at: d.toISOString(), requester: 'kosuke',
       assignee,
@@ -1584,7 +1597,7 @@ window.sendReadAidRequest = async () => {
       body: comment, images, urgent: true, status: 'pending',
       result_commit: '', error: '', updated_at: d.toISOString()
     };
-    await putFile(`ai-board/requests/${id}.json`, JSON.stringify(req, null, 2) + '\n', '依頼を追加');
+    await putBoardFile(`requests/${id}.json`, JSON.stringify(req, null, 2) + '\n', '依頼を追加');
     status('掲示板へ依頼したよ（' + id + '）', true);
   } catch (e) {
     status(String(e.message || e), false);
