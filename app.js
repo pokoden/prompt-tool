@@ -1,6 +1,6 @@
 /* プロンプト作成 r382 */
 (() => {
-const API = 'https://api.github.com/repos/pokoden/slot-data/contents/';
+const API = 'https://api.github.com/repos/pokoden/tool-data/contents/';
 const BOARD_API = 'https://api.github.com/repos/pokoden/ai-board/contents/';
 const PARTS_PATH = 'prompt/parts.json';
 const USER_PATH = 'prompt/user.json';
@@ -1312,7 +1312,7 @@ window.saveGallery = async () => {
 
 /* ---------- r342: 画像読み取り補助（確認タブ・3分割は上下12%重なり・保存ボタンは2枚まとめて1つ） ----------
    見本画像から、薄い3x3グリッド画像と上・中・下3分割の拡大画像を作る。
-   slot-data/ai-board/tools/image_read_aid.py と同じ処理。 */
+   ai-board/tools/image_read_aid.py と同じ処理。 */
 let readAid = { open: false, busy: false, sending: false, name: '', gridBlob: null, splitBlob: null, gridUrl: '', splitUrl: '', cropSrc: null, cropRatio: [9,16], cropScale: 1, cropX: 0, cropY: 0, cropFlip: false, cropAngle: 0, cropBlob: null, cmpSrc: null, cmpMode: "overlay", cmpOpacity: 50, cmpScale: 1, cmpX: 0, cmpY: 0, cmpAngle: 0, fmt: {}, fmtOther: '', fmtOut: '' };
 function canvasBlob(c) { return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.92)); }
 function drawReadLabel(x, text, px, py, size, anchor, alpha) {
